@@ -30,6 +30,10 @@ export interface Clip {
   peaks: number[];
   lat: number;
   lon: number;
+  /** Stedet opptaket hører til. Flere stemmer kan dele samme sted. */
+  place: string;
+  /** Kommunenummer (2024) for stedet. */
+  nr: string;
 }
 
 export interface Cat {

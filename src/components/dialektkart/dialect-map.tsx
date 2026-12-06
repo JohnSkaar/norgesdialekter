@@ -17,6 +17,7 @@ type KommuneShape = Kommune & { d: string; cx: number; cy: number };
 type CatPaths = { fill: string; edge: string };
 type Label = { n: string; x: number; y: number };
 type ClipPos = Clip & { x: number; y: number; area: string };
+type PlacePos = { id: string; label: string; x: number; y: number; clips: ClipPos[] };
 type LongClip = Pick<Clip, "id" | "file" | "dur" | "text" | "hits" | "peaks">;
 
 interface Model {
@@ -33,6 +34,9 @@ interface Model {
   subLabels: Label[];
   cities: { n: string; x: number; y: number; r: number }[];
   clips: ClipPos[];
+  clipById: Map<string, ClipPos>;
+  places: PlacePos[];
+  placeById: Map<string, PlacePos>;
   kmPerUnit: number;
 }
 
@@ -113,8 +117,17 @@ function buildModel(topo: Topology, clips: Clip[]): Model {
   const nameToArea = new Map(kommuner.map((k) => [k.navn, k.h]));
   const clipPos: ClipPos[] = clips.map((c) => {
     const p = projection([c.lon, c.lat]) ?? [0, 0];
-    return { ...c, x: p[0], y: p[1], area: nameToArea.get(c.kommune) ?? "Ø" };
+    return { ...c, x: p[0], y: p[1], area: byNr.get(c.nr)?.h ?? nameToArea.get(c.kommune) ?? "Ø" };
   });
+  const placeById = new Map<string, PlacePos>();
+  for (const c of clipPos) {
+    const cur = placeById.get(c.place);
+    if (cur) {
+      cur.clips.push(c);
+      if (c.id === c.place) cur.label = c.label;
+    } else placeById.set(c.place, { id: c.place, label: c.label, x: c.x, y: c.y, clips: [c] });
+  }
+  for (const pl of placeById.values()) pl.clips.sort((a, b) => (a.id === pl.id ? -1 : b.id === pl.id ? 1 : a.id.localeCompare(b.id, "nb", { numeric: true })));
 
   const p1 = projection([10, 60]) ?? [0, 0];
   const p2 = projection([10, 61]) ?? [0, 1];
@@ -135,6 +148,9 @@ function buildModel(topo: Topology, clips: Clip[]): Model {
     subLabels: groupLabels("sub"),
     cities,
     clips: clipPos,
+    clipById: new Map(clipPos.map((c) => [c.id, c])),
+    places: [...placeById.values()],
+    placeById,
   };
 }
 
@@ -143,9 +159,9 @@ function catOf(layer: Layer, k: Kommune) {
   return layer.cats.find((c) => c.v === v);
 }
 
-function nearestClips(model: Model, k: KommuneShape, count: number) {
-  return [...model.clips]
-    .map((c) => ({ c, d: Math.hypot(c.x - k.cx, c.y - k.cy) }))
+function nearestPlaces(model: Model, k: KommuneShape, count: number) {
+  return model.places
+    .map((p) => ({ p, d: Math.hypot(p.x - k.cx, p.y - k.cy) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, count);
 }
@@ -366,8 +382,8 @@ export function DialectMap() {
       hoverTimer.current = window.setTimeout(() => {
         const k = model.byNr.get(nr);
         if (!k) return;
-        const best = nearestClips(model, k, 1)[0];
-        if (best && playingRef.current?.id !== best.c.id) play(versionOf(best.c), false);
+        const best = nearestPlaces(model, k, 1)[0]?.p.clips[0];
+        if (best && playingRef.current?.id !== best.id) play(versionOf(best), false);
       }, 450);
     }
   };
@@ -380,7 +396,7 @@ export function DialectMap() {
   };
 
   const openClip = (c: Clip) => {
-    const k = model?.kommuner.find((x) => x.navn === c.kommune);
+    const k = model?.byNr.get(c.nr) ?? model?.kommuner.find((x) => x.navn === c.kommune);
     if (k) setSelected(k.nr);
     setSelectedClip(c.id);
     play(versionOf(c));
@@ -524,12 +540,37 @@ export function DialectMap() {
     ));
   }, [model, active, mode, activeLayers]);
 
-  const nearby = shown && model ? nearestClips(model, shown, 4) : [];
-  const featuredBase = shown && model ? (selectedClip ? model.clips.find((c) => c.id === selectedClip) : undefined) ?? nearby[0]?.c : undefined;
+  const nearby = shown && model ? nearestPlaces(model, shown, 4) : [];
+  const featuredBase = shown && model ? (selectedClip ? model.clipById.get(selectedClip) : undefined) ?? nearby[0]?.p.clips[0] : undefined;
   const featuredClip = featuredBase ? versionOf(featuredBase) : undefined;
+  const featuredPlace = featuredBase && model ? model.placeById.get(featuredBase.place) : undefined;
+  const voiceIdx = featuredPlace && featuredBase ? featuredPlace.clips.findIndex((c) => c.id === featuredBase.id) : -1;
   const featuredKm =
     shown && featuredClip && model ? Math.round(Math.hypot(featuredClip.x - shown.cx, featuredClip.y - shown.cy) * model.kmPerUnit) : undefined;
-  const others = nearby.filter((n) => n.c.id !== featuredClip?.id).slice(0, 2);
+  const others = nearby
+    .filter((n) => n.p.id !== featuredPlace?.id)
+    .slice(0, 2)
+    .map((n) => ({ c: n.p.clips[0], d: n.d, more: n.p.clips.length - 1 }));
+  const stepVoice = (dir: number) => {
+    if (!featuredPlace || voiceIdx < 0) return;
+    const n = featuredPlace.clips.length;
+    openClip(featuredPlace.clips[(voiceIdx + dir + n) % n]);
+  };
+  const voiceSwitch =
+    featuredPlace && featuredPlace.clips.length > 1 && voiceIdx >= 0 ? (
+      <div aria-label={`Stemmer fra ${featuredPlace.label}`} className="dk-voices" role="group">
+        <button aria-label="Forrige stemme" onClick={() => stepVoice(-1)} type="button">
+          <span aria-hidden="true">‹</span>
+        </button>
+        <p aria-live="polite">
+          Stemme <b>{voiceIdx + 1}</b> av {featuredPlace.clips.length}
+          <span> fra {featuredPlace.label}</span>
+        </p>
+        <button aria-label="Neste stemme" onClick={() => stepVoice(1)} type="button">
+          <span aria-hidden="true">›</span>
+        </button>
+      </div>
+    ) : null;
   const stateOf = (id: string): "idle" | "playing" | "paused" => (playing?.id === id ? (playing.paused ? "paused" : "playing") : "idle");
 
   const baseControls = (
@@ -601,7 +642,7 @@ export function DialectMap() {
             </h2>
             <p className="dk-titlehelp" id="kart-hjelp" role="tooltip">
               Velg et ferdig utvalg eller slå på lagene du vil sammenligne. Trykk på en kommune eller en rosa prikk, så kommer stedet, lydopptaket og teksten
-              fram til høyre i kartet.
+              fram til høyre i kartet. Tallet ved en prikk viser hvor mange stemmer som finnes fra stedet.
             </p>
           </div>
 
@@ -769,26 +810,38 @@ export function DialectMap() {
                           ))
                         : null}
                       {showPins
-                        ? model.clips.map((c) => (
-                            <g
-                              className="dk-pin"
-                              data-active={featuredClip?.id === c.id ? "1" : undefined}
-                              data-playing={playing?.id === c.id && !playing.paused ? "1" : undefined}
-                              key={c.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openClip(c);
-                              }}
-                              transform={`translate(${c.x} ${c.y})`}
-                            >
-                              <g className="dk-inv">
-                                <circle className="dk-pin__ring" r={9} />
-                                <circle className="dk-pin__dot" r={6} />
-                                <path d="M-2.2 -3 L3.2 0 L-2.2 3 Z" />
-                                <title>{`Lytt: ${c.label}`}</title>
+                        ? model.places.map((pl) => {
+                            const n = pl.clips.length;
+                            const isActive = featuredPlace?.id === pl.id;
+                            return (
+                              <g
+                                className="dk-pin"
+                                data-active={isActive ? "1" : undefined}
+                                data-playing={playing && !playing.paused && pl.clips.some((c) => c.id === playing.id) ? "1" : undefined}
+                                key={pl.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openClip(isActive && featuredBase ? featuredBase : pl.clips[0]);
+                                }}
+                                transform={`translate(${pl.x} ${pl.y})`}
+                              >
+                                <g className="dk-inv">
+                                  <circle className="dk-pin__ring" r={9} />
+                                  <circle className="dk-pin__dot" r={6} />
+                                  <path d="M-2.2 -3 L3.2 0 L-2.2 3 Z" />
+                                  {n > 1 ? (
+                                    <g className="dk-pin__n" transform="translate(7.5 -7)">
+                                      <circle r={5.6} />
+                                      <text textAnchor="middle" y={2.6}>
+                                        {n}
+                                      </text>
+                                    </g>
+                                  ) : null}
+                                  <title>{n > 1 ? `Lytt: ${pl.label} (${n} stemmer)` : `Lytt: ${pl.label}`}</title>
+                                </g>
                               </g>
-                            </g>
-                          ))
+                            );
+                          })
                         : null}
                     </>
                   ) : null}
@@ -817,6 +870,7 @@ export function DialectMap() {
                           </button>
                         </div>
                         {lengthSwitch}
+                        {voiceSwitch}
                         {featuredClip ? (
                           <ClipPlayer clip={featuredClip} distanceKm={featuredKm} featured onPlay={() => play(featuredClip)} state={stateOf(featuredClip.id)} />
                         ) : null}
@@ -893,6 +947,7 @@ export function DialectMap() {
                   </div>
                   <div className="dk-card__body">
                     {lengthSwitch}
+                    {voiceSwitch}
                     {featuredClip ? (
                       <ClipPlayer clip={featuredClip} distanceKm={featuredKm} featured onPlay={() => play(featuredClip)} state={stateOf(featuredClip.id)} />
                     ) : null}
@@ -917,9 +972,16 @@ export function DialectMap() {
                       <>
                         <h4 className="dk-card__sub">Flere opptak i nærheten</h4>
                         <ul className="dk-cliplist">
-                          {others.map(({ c, d }) => (
+                          {others.map(({ c, d, more }) => (
                             <li key={c.id}>
-                              <ClipPlayer clip={versionOf(c)} distanceKm={Math.round(d * (model?.kmPerUnit ?? 1.3))} onPlay={() => play(versionOf(c))} state={stateOf(c.id)} />
+                              <ClipPlayer
+                                clip={versionOf(c)}
+                                distanceKm={Math.round(d * (model?.kmPerUnit ?? 1.3))}
+                                more={more}
+                                onMore={() => openClip(c)}
+                                onPlay={() => play(versionOf(c))}
+                                state={stateOf(c.id)}
+                              />
                             </li>
                           ))}
                         </ul>
@@ -969,12 +1031,16 @@ function ClipPlayer({
   onPlay,
   distanceKm,
   featured,
+  more,
+  onMore,
 }: {
   clip: Clip;
   state: "idle" | "playing" | "paused";
   onPlay: () => void;
   distanceKm?: number;
   featured?: boolean;
+  more?: number;
+  onMore?: () => void;
 }) {
   const bars = clip.peaks.map((p, i) => <i key={i} style={{ height: `${Math.max(8, Math.min(100, p * 130))}%` }} />);
   return (
@@ -986,6 +1052,11 @@ function ClipPlayer({
         <p className="dk-clip__place">
           {clip.label}
           {distanceKm !== undefined && distanceKm > 4 ? <span> · {distanceKm} km unna</span> : null}
+          {more && onMore ? (
+            <button className="dk-clip__more" onClick={onMore} type="button">
+              +{more} {more === 1 ? "stemme" : "stemmer"}
+            </button>
+          ) : null}
         </p>
         <p className="dk-clip__who">
           {clip.gender === "kvinne" ? "Kvinne" : "Mann"}, født {clip.born} · {clip.dur.toFixed(0)} s
@@ -1000,6 +1071,8 @@ function ClipPlayer({
   );
 }
 
+const AREAS = ["N", "T", "V", "Ø"] as const;
+
 function Recordings({
   clips,
   onPlay,
@@ -1013,29 +1086,42 @@ function Recordings({
   onPlay: (c: Clip) => void;
   playing: { id: string; paused: boolean } | null;
 }) {
-  const groups = ["N", "T", "V", "Ø"].map((a) => ({ a, list: clips.filter((c) => c.area === a).sort((x, y) => y.lat - x.lat) }));
+  const [area, setArea] = useState<string>("N");
+  const places = new Set(clips.map((c) => c.place)).size;
+  const list = clips.filter((c) => c.area === area).sort((x, y) => y.lat - x.lat || x.id.localeCompare(y.id, "nb", { numeric: true }));
   return (
     <div className="dk-recs" id="opptak">
-      <h3>Alle {clips.length} opptakene</h3>
+      <h3>
+        Alle {clips.length} opptakene fra {places} steder
+      </h3>
       <p>
         {longMode ? "Utdrag på rundt ett minutt" : "Korte utdrag"} av fri tale fra Nasjonalbibliotekets taledatabase NB Tale. Hvert opptak er i snitt rundt to
         minutter, og du kan velge korte klipp eller lengre utdrag. Transkripsjonen er normalisert til bokmål, så lytt etter hvordan ordene faktisk uttales.
       </p>
       <div className="dk-recs__switch">{lengthSwitch}</div>
-      <div className="dk-recs__cols">
-        {groups.map((g) => (
-          <div className="dk-recs__col" key={g.a} style={{ "--ac": `var(--area-${g.a})` } as CSSProperties}>
-            <h4>{AREA_NAMES[g.a]}</h4>
-            <ul>
-              {g.list.map((c) => (
-                <li key={c.id}>
-                  <ClipPlayer clip={c} onPlay={() => onPlay(c)} state={playing?.id === c.id ? (playing.paused ? "paused" : "playing") : "idle"} />
-                </li>
-              ))}
-            </ul>
-          </div>
+      <div aria-label="Landsdel" className="dk-recs__tabs" role="tablist">
+        {AREAS.map((a) => (
+          <button
+            aria-controls="dk-recs-liste"
+            aria-selected={a === area}
+            key={a}
+            onClick={() => setArea(a)}
+            role="tab"
+            style={{ "--ac": `var(--area-${a})` } as CSSProperties}
+            type="button"
+          >
+            {AREA_NAMES[a]}
+            <span>{clips.filter((c) => c.area === a).length}</span>
+          </button>
         ))}
       </div>
+      <ul className="dk-recs__grid" id="dk-recs-liste" role="tabpanel" style={{ "--ac": `var(--area-${area})` } as CSSProperties}>
+        {list.map((c) => (
+          <li key={c.id}>
+            <ClipPlayer clip={c} onPlay={() => onPlay(c)} state={playing?.id === c.id ? (playing.paused ? "paused" : "playing") : "idle"} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
