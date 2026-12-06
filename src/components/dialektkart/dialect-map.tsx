@@ -996,7 +996,7 @@ export function DialectMap() {
                   </span>
                   <h3>Trykk på dialekteksemplene</h3>
                   <p>Trykk på en rosa prikk eller en kommune i kartet. Her kommer stedet, lydopptaket og teksten fram.</p>
-                  <p className="dk-card__tip">Tips: skru på «Lyd når du holder over» og før musa langs kysten fra Bergen til Kristiansand.</p>
+                  <p className="dk-card__tip">Tips: skru på «Lyd når du holder over» og beveg musepekeren langs kysten fra Bergen til Kristiansand.</p>
                 </div>
               )}
             </aside>
