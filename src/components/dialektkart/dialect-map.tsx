@@ -439,7 +439,7 @@ export function DialectMap() {
         Kort klipp
       </button>
       <button aria-pressed={longMode} onClick={() => setLength(true)} type="button">
-        {longLoading ? "Laster…" : "Lengre utdrag (ca. 1 min)"}
+        {longLoading ? "Laster…" : "Lengre utdrag (40–60 s)"}
       </button>
     </div>
   );
@@ -1095,7 +1095,7 @@ function Recordings({
         Alle {clips.length} opptakene fra {places} steder
       </h3>
       <p>
-        {longMode ? "Utdrag på rundt ett minutt" : "Korte utdrag"} av fri tale fra Nasjonalbibliotekets taledatabase NB Tale. Hvert opptak er i snitt rundt to
+        {longMode ? "Utdrag på 40 sekunder til ett minutt" : "Korte utdrag"} av fri tale fra Nasjonalbibliotekets taledatabase NB Tale. Hvert opptak er i snitt rundt to
         minutter, og du kan velge korte klipp eller lengre utdrag. Transkripsjonen er normalisert til bokmål, så lytt etter hvordan ordene faktisk uttales.
       </p>
       <div className="dk-recs__switch">{lengthSwitch}</div>
