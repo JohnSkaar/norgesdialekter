@@ -16,7 +16,7 @@ export default defineConfig({
       name: "cloudflare-web-analytics",
       transformIndexHtml(html) {
         if (!token) return html;
-        const tag = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token })}'></script>`;
+        const tag = `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token })}'></script>`;
         return html.replace("</head>", `    ${tag}\n  </head>`);
       },
     },
