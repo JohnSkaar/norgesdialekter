@@ -439,7 +439,7 @@ export function DialectMap() {
         Kort klipp
       </button>
       <button aria-pressed={longMode} onClick={() => setLength(true)} type="button">
-        {longLoading ? "Laster…" : "Lengre utdrag (40–60 s)"}
+        {longLoading ? "Laster…" : "Lengre utdrag"}
       </button>
     </div>
   );
