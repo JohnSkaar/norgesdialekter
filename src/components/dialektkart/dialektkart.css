@@ -40,7 +40,7 @@
   min-width: 0;
 }
 html {
-  scroll-padding-top: 72px;
+  scroll-padding-top: 0;
   scroll-behavior: smooth;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -205,48 +205,97 @@ html {
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2), 0 18px 34px rgba(0, 0, 0, 0.34);
 }
 
-/* Kartverktøyet */
+/* Kartverktøyet: fyller skjermen, panel til venstre, kart i midten, kort til høyre */
 .dk-tool {
   position: relative;
+  display: grid;
+  grid-template-columns: clamp(290px, 24vw, 340px) minmax(0, 1fr);
+  height: 100dvh;
+  min-height: 600px;
+  padding-top: 60px;
   background: var(--paper);
   color: var(--ink);
-  padding: clamp(76px, 7vw, 104px) max(4vw, 16px) clamp(40px, 5vw, 72px);
+  overflow: hidden;
 }
-.dk-tool__head {
-  max-width: 1240px;
-  margin: 0 auto 20px;
+.dk-tool[data-locked] {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  min-height: 0;
 }
-.dk-tool__head h2,
-.dk-explain h2,
-.dk-sources h2 {
-  margin: 0 0 8px;
+.dk-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 16px 28px clamp(16px, 2vw, 24px);
+  border-right: 1px solid var(--rule);
+  overscroll-behavior: contain;
+}
+.dk-titlewrap {
+  position: relative;
+}
+.dk-titlewrap h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
   font-family: var(--f-head);
-  font-size: clamp(32px, 4.2vw, 50px);
+  font-size: clamp(28px, 2.4vw, 36px);
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.05;
-  text-wrap: balance;
+  cursor: help;
+  outline-offset: 4px;
 }
-.dk-tool__head > p {
-  max-width: 68ch;
-  margin: 0 0 18px;
+.dk-titlewrap__i {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
   color: var(--muted);
-  font-size: 17px;
+  font-family: var(--f-body);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.dk-titlehelp {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 6;
+  width: min(300px, 80vw);
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fjord);
+  color: var(--paper);
+  font-size: 15px;
+  line-height: 1.45;
+  box-shadow: 0 10px 28px rgba(13, 34, 51, 0.28);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+}
+.dk-titlewrap:hover .dk-titlehelp,
+.dk-titlewrap:focus-within .dk-titlehelp {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
 }
 .dk-presets {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  scroll-snap-type: x mandatory;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 .dk-preset {
-  flex: 0 0 auto;
   display: grid;
-  gap: 2px;
-  max-width: 260px;
   min-height: 44px;
-  padding: 10px 14px;
+  padding: 8px 10px;
   border: 1.5px solid var(--rule);
   border-radius: 10px;
   background: var(--land);
@@ -254,17 +303,15 @@ html {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  scroll-snap-align: start;
   transition: border-color 0.2s, background 0.2s;
 }
 .dk-preset strong {
   font-family: var(--f-head);
-  font-size: 16px;
+  font-size: 14.5px;
+  line-height: 1.2;
 }
 .dk-preset span {
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.35;
+  display: none;
 }
 .dk-preset:hover {
   border-color: var(--fjord-2);
@@ -274,67 +321,15 @@ html {
   border-color: var(--fjord);
   color: var(--paper);
 }
-.dk-preset[aria-pressed="true"] span {
-  color: #c4d3d9;
-}
-
-.dk-tool__grid {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 340px;
-  grid-template-areas: "panel stage profile";
-  gap: 18px;
-  max-width: 1400px;
-  margin: 0 auto;
-  align-items: start;
-}
-.dk-panel {
-  grid-area: panel;
-  max-height: calc(100dvh - 90px);
-  overflow-y: auto;
-  position: sticky;
-  top: 74px;
-  padding-right: 4px;
-}
 .dk-stage {
-  grid-area: stage;
-}
-.dk-profile {
-  grid-area: profile;
-  position: sticky;
-  top: 74px;
-  max-height: calc(100dvh - 90px);
-  overflow-y: auto;
-}
-@media (max-width: 1180px) {
-  .dk-tool__grid {
-    grid-template-columns: 280px minmax(0, 1fr);
-    grid-template-areas: "panel stage" "panel profile";
-  }
-  .dk-profile {
-    position: static;
-    max-height: none;
-  }
-}
-@media (max-width: 860px) {
-  .dk-tool__grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "stage" "profile" "panel";
-  }
-  .dk-panel {
-    position: static;
-    max-height: none;
-  }
-}
-
-.dk-panel__block {
-  padding: 14px 0 16px;
-  border-top: 2px solid var(--ink);
-}
-.dk-panel__block + .dk-panel__block {
-  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
 }
 .dk-panel h3,
-.dk-profile__empty h3 {
+.dk-card__empty h3 {
   margin: 0 0 8px;
   font-family: var(--f-head);
   font-size: 18px;
@@ -342,11 +337,17 @@ html {
 .dk-layers,
 .dk-cats,
 .dk-cliplist,
-.dk-recs ul,
-.dk-legend {
+.dk-recs ul {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+.dk-panel__block {
+  padding: 14px 0 16px;
+  border-top: 2px solid var(--ink);
+}
+.dk-panel__block + .dk-panel__block {
+  margin-top: 8px;
 }
 .dk-layeritem {
   padding: 8px 0 10px;
@@ -534,20 +535,10 @@ html {
   font-weight: 700;
 }
 
-/* Kartflaten */
-.dk-stage__bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 10px;
-}
-.dk-search {
-  flex: 1 1 220px;
-}
+/* Søk og lyd i sidepanelet */
 .dk-search input {
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1.5px solid var(--rule);
   border-radius: 10px;
@@ -564,10 +555,10 @@ html {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 16px;
   border: 1.5px solid var(--ink);
-  border-radius: 23px;
+  border-radius: 22px;
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -590,19 +581,46 @@ html {
     display: none;
   }
 }
+
+/* Kartflaten: kart til venstre, fast kort til høyre */
 .dk-map {
   position: relative;
-  height: clamp(520px, calc(100dvh - 210px), 920px);
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 380px);
+  min-height: 0;
   border-radius: 14px;
   background: var(--sea);
   overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--rule);
 }
-@media (max-width: 860px) {
-  .dk-map {
-    height: min(72dvh, 640px);
-    min-height: 420px;
-  }
+.dk-map__canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.dk-hoverlabel {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  font-family: var(--f-head);
+  font-size: 16px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.dk-hoverlabel span {
+  color: var(--muted);
+  font-family: var(--f-body);
+  font-size: 13px;
+  font-weight: 400;
 }
 .dk-map svg {
   position: absolute;
@@ -793,6 +811,7 @@ html {
   bottom: 12px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
 }
 .dk-zoom button {
@@ -809,6 +828,40 @@ html {
 .dk-zoom .dk-zoom__all {
   padding: 0 10px;
   font-size: 13px;
+}
+.dk-zoom .dk-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+.dk-zoom .dk-lock[aria-pressed="true"] {
+  background: var(--fjord);
+  color: var(--paper);
+}
+.dk-lock__icon {
+  position: relative;
+  width: 12px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.dk-lock__icon::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  bottom: 8px;
+  width: 8px;
+  height: 7px;
+  border: 2px solid currentColor;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+  box-sizing: border-box;
+}
+.dk-lock__icon[data-open]::before {
+  left: 6px;
 }
 .dk-map__hint {
   position: absolute;
@@ -847,92 +900,88 @@ html {
     display: block;
   }
 }
-.dk-legend {
+/* Kortet med sted, lyd og tekst: fast plass til høyre i kartet */
+.dk-card {
+  align-self: center;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 14px;
-}
-.dk-legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.dk-legend__line {
-  width: 26px;
-  height: 0;
-  border-top: 2.5px solid var(--lc);
-}
-.dk-legend__line[data-dashed] {
-  border-top-style: dashed;
-}
-
-/* Dialektprofil */
-.dk-profile {
-  padding: 18px 18px 20px;
-  border-radius: 14px;
+  flex-direction: column;
+  height: min(660px, calc(100% - 28px));
+  margin: 14px 14px 14px 0;
+  border-radius: 16px;
   background: var(--land);
-  box-shadow: inset 0 0 0 1px var(--rule);
+  box-shadow: 0 1px 0 rgba(13, 34, 51, 0.06), 0 14px 34px rgba(13, 34, 51, 0.16);
+  overflow: hidden;
 }
-.dk-profile__head {
+.dk-card__head {
   position: relative;
-  padding-bottom: 12px;
+  flex: none;
+  padding: 16px 56px 12px 18px;
   border-bottom: 1px solid var(--rule);
 }
-.dk-profile__area {
+.dk-card__area {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   margin: 0 0 4px;
   color: var(--ac);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
 }
-.dk-profile__area::before {
+.dk-card__area::before {
   content: "";
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--ac);
 }
-.dk-profile__head h3 {
+.dk-card__head h3 {
   margin: 0;
   font-family: var(--f-head);
-  font-size: 30px;
+  font-size: 28px;
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
-.dk-profile__fylke {
+.dk-card__fylke {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: 14.5px;
+  font-size: 14px;
 }
-.dk-profile__close {
+.dk-card__close {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-height: 40px;
-  padding: 0 12px;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
   border: 1.5px solid var(--rule);
-  border-radius: 20px;
+  border-radius: 50%;
   background: #fff;
   color: var(--ink);
-  font: inherit;
-  font-size: 13.5px;
+  font-size: 22px;
+  line-height: 1;
   cursor: pointer;
+}
+.dk-card__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  overscroll-behavior: contain;
+}
+.dk-card__sub {
+  margin: 16px 0 6px;
+  font-family: var(--f-head);
+  font-size: 16px;
 }
 .dk-traits {
   display: grid;
-  margin: 10px 0 14px;
+  margin: 0;
 }
 .dk-trait {
   display: grid;
   grid-template-columns: 9.5em minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 5px 0;
+  padding: 4px 0;
   border-bottom: 1px dotted var(--rule);
 }
 .dk-trait dt {
@@ -943,7 +992,7 @@ html {
   display: flex;
   align-items: center;
   margin: 0;
-  font-size: 14.5px;
+  font-size: 14px;
 }
 .dk-trait[data-none] dd {
   color: #8a979e;
@@ -953,26 +1002,65 @@ html {
   background: transparent;
   color: #a7b3b8;
 }
-.dk-profile__sub {
-  margin: 0 0 8px;
-  font-family: var(--f-head);
-  font-size: 17px;
-}
 .dk-cliplist {
   display: grid;
   gap: 8px;
 }
-.dk-profile__empty p {
-  margin: 0 0 10px;
+.dk-card__empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px 26px;
+  border: 2px dashed color-mix(in srgb, var(--lyng) 40%, transparent);
+  border-radius: 16px;
+  text-align: left;
+}
+.dk-card__empty h3 {
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.dk-card__empty p {
+  margin: 0 0 12px;
   color: var(--muted);
 }
-.dk-profile__tip {
+.dk-card__tip {
   padding: 10px 12px;
   border-left: 3px solid var(--lyng);
   background: #fff;
   font-size: 14.5px;
 }
-
+.dk-card__pulse {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  margin-bottom: 18px;
+}
+.dk-card__pulse i,
+.dk-card__pulse::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--lyng);
+}
+.dk-card__pulse::before {
+  animation: dk-pulse 1.6s ease-out infinite;
+}
+.dk-pin[data-active] .dk-pin__dot {
+  fill: var(--fjord);
+}
+.dk-hl--hover {
+  fill: rgba(194, 69, 122, 0.06);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+}
+.dk-recs-wrap {
+  background: var(--paper);
+  color: var(--ink);
+  padding: clamp(36px, 5vw, 64px) max(4vw, 16px) clamp(40px, 5vw, 64px);
+}
 /* Lydspiller */
 .dk-clip {
   display: grid;
@@ -1118,6 +1206,11 @@ html {
 }
 
 /* Forklaringer */
+.dk-explain,
+.dk-sources,
+.dk-recs-wrap {
+  scroll-margin-top: 60px;
+}
 .dk-explain {
   background: var(--fjord);
   color: var(--paper);
@@ -1269,7 +1362,58 @@ html {
 .dk-quick {
   display: none;
 }
-@media (max-width: 860px) {
+@media (max-width: 900px) {
+  .dk-tool {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .dk-side {
+    display: contents;
+  }
+  .dk-titlewrap {
+    order: 1;
+    padding: 16px 16px 4px;
+  }
+  .dk-stage {
+    order: 2;
+    padding: 8px 10px;
+  }
+  .dk-presets {
+    order: 3;
+    padding: 0 10px;
+  }
+  .dk-search {
+    order: 4;
+    padding: 0 10px;
+  }
+  .dk-panel {
+    order: 5;
+    padding: 0 16px 24px;
+  }
+  .dk-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dk-map__canvas {
+    height: min(66dvh, 620px);
+    min-height: 380px;
+  }
+  .dk-card {
+    height: auto;
+    margin: 0 8px 8px;
+    align-self: stretch;
+  }
+  .dk-card__empty {
+    padding: 16px 18px;
+  }
+  .dk-card__empty h3 {
+    font-size: 21px;
+  }
+  .dk-card__tip {
+    display: none;
+  }
   .dk-quick {
     display: flex;
     gap: 8px;
@@ -1315,13 +1459,49 @@ html {
     background: #fff;
   }
   .dk-zoom {
-    top: 42%;
+    top: 12px;
     bottom: auto;
     right: 10px;
   }
   .dk-map__touch {
-    top: 10px;
-    bottom: auto;
-    max-width: 55%;
+    top: auto;
+    bottom: 10px;
+    max-width: 60%;
+  }
+  /* Låst på mobil: kartet fyller skjermen, kortet legger seg nederst */
+  .dk-tool[data-locked] {
+    display: block;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .dk-tool[data-locked] .dk-titlewrap,
+  .dk-tool[data-locked] .dk-presets,
+  .dk-tool[data-locked] .dk-search,
+  .dk-tool[data-locked] .dk-panel,
+  .dk-tool[data-locked] .dk-quick {
+    display: none;
+  }
+  .dk-tool[data-locked] .dk-stage {
+    position: absolute;
+    inset: 60px 0 0 0;
+    padding: 0;
+  }
+  .dk-tool[data-locked] .dk-map {
+    height: 100%;
+    border-radius: 0;
+  }
+  .dk-tool[data-locked] .dk-map__canvas {
+    height: 100%;
+  }
+  .dk-tool[data-locked] .dk-card {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    max-height: 46%;
+    margin: 0;
+  }
+  .dk-tool[data-locked] .dk-card[data-empty] {
+    display: none;
   }
 }

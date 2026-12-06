@@ -168,6 +168,8 @@ export function DialectMap() {
   const [playing, setPlaying] = useState<{ id: string; paused: boolean } | null>(null);
   const [query, setQuery] = useState("");
   const [wheelHint, setWheelHint] = useState(false);
+  const [selectedClip, setSelectedClip] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
@@ -179,6 +181,7 @@ export function DialectMap() {
   const rafRef = useRef<number | null>(null);
   const hoverSoundRef = useRef(hoverSound);
   const playingRef = useRef(playing);
+  const lockedRef = useRef(locked);
 
   useEffect(() => {
     hoverSoundRef.current = hoverSound;
@@ -234,13 +237,13 @@ export function DialectMap() {
         .filter((event: Event) => {
           if (event.type === "wheel") {
             const we = event as WheelEvent;
-            if (we.ctrlKey || we.metaKey) return true;
+            if (lockedRef.current || we.ctrlKey || we.metaKey) return true;
             setWheelHint(true);
             if (hintTimer.current) window.clearTimeout(hintTimer.current);
             hintTimer.current = window.setTimeout(() => setWheelHint(false), 1400);
             return false;
           }
-          if (event.type === "touchstart") return (event as TouchEvent).touches.length > 1;
+          if (event.type === "touchstart") return lockedRef.current || (event as TouchEvent).touches.length > 1;
           const me = event as MouseEvent;
           return !me.button;
         })
@@ -251,7 +254,7 @@ export function DialectMap() {
         });
       const sel = select(svg);
       sel.call(z);
-      svg.style.touchAction = "pan-x pan-y";
+      svg.style.touchAction = lockedRef.current ? "none" : "pan-x pan-y";
       zoomApi.current = {
         by: (f) => z.scaleBy(sel, f),
         reset: () => z.transform(sel, zoomIdentity),
@@ -365,8 +368,41 @@ export function DialectMap() {
 
   const onClick = (e: RMouseEvent<SVGGElement>) => {
     const nr = (e.target as Element).getAttribute("data-nr");
-    if (nr) setSelected(nr === selected ? null : nr);
+    if (!nr) return;
+    setSelectedClip(null);
+    setSelected(nr === selected ? null : nr);
   };
+
+  const openClip = (c: Clip) => {
+    const k = model?.kommuner.find((x) => x.navn === c.kommune);
+    if (k) setSelected(k.nr);
+    setSelectedClip(c.id);
+    play(c);
+  };
+
+  const closeCard = () => {
+    setSelected(null);
+    setSelectedClip(null);
+  };
+
+  useEffect(() => {
+    lockedRef.current = locked;
+    const svg = svgRef.current;
+    if (svg) svg.style.touchAction = locked ? "none" : "pan-x pan-y";
+    if (!locked) return;
+    const root = document.documentElement;
+    const prev = root.style.overflow;
+    root.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLocked(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      root.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+      document.getElementById("kart")?.scrollIntoView({ block: "start" });
+    };
+  }, [locked]);
 
   const applyPreset = (id: string) => {
     const p = PRESETS.find((x) => x.id === id);
@@ -392,11 +428,12 @@ export function DialectMap() {
     const k = model.kommuner.find((x) => x.navn.toLowerCase() === navn.trim().toLowerCase());
     if (!k) return;
     setSelected(k.nr);
+    setSelectedClip(null);
     zoomApi.current?.focus(k.cx, k.cy, 4);
   };
 
-  const shownNr = selected ?? hovered;
-  const shown = shownNr && model ? model.byNr.get(shownNr) ?? null : null;
+  const shown = selected && model ? model.byNr.get(selected) ?? null : null;
+  const hoverK = hovered && model ? model.byNr.get(hovered) ?? null : null;
   const activeLayers = useMemo(() => LAYERS.filter((l) => active[l.id].length > 0), [active]);
 
   const mapBody = useMemo(() => {
@@ -433,265 +470,341 @@ export function DialectMap() {
     ));
   }, [model, active, mode, activeLayers]);
 
-  const nearby = shown && model ? nearestClips(model, shown, 3) : [];
+  const nearby = shown && model ? nearestClips(model, shown, 4) : [];
+  const featuredClip = shown && model ? (selectedClip ? model.clips.find((c) => c.id === selectedClip) : undefined) ?? nearby[0]?.c : undefined;
+  const featuredKm =
+    shown && featuredClip && model ? Math.round(Math.hypot(featuredClip.x - shown.cx, featuredClip.y - shown.cy) * model.kmPerUnit) : undefined;
+  const others = nearby.filter((n) => n.c.id !== featuredClip?.id).slice(0, 2);
+  const stateOf = (id: string): "idle" | "playing" | "paused" => (playing?.id === id ? (playing.paused ? "paused" : "playing") : "idle");
 
   return (
-    <section className="dk-tool" id="kart" aria-labelledby="kart-tittel">
-      <header className="dk-tool__head">
-        <h2 id="kart-tittel">Dialektkartet</h2>
-        <p>Velg et ferdig utvalg eller slå på lagene du vil sammenligne. Trykk på en kommune for å se dialektprofilen og høre et opptak fra nærmeste sted.</p>
-        <div className="dk-presets" role="group" aria-label="Ferdige utvalg">
-          {PRESETS.map((p) => (
-            <button
-              aria-pressed={preset === p.id}
-              className="dk-preset"
-              key={p.id}
-              onClick={() => applyPreset(p.id)}
-              type="button"
-            >
-              <strong>{p.name}</strong>
-              <span>{p.note}</span>
-            </button>
-          ))}
-        </div>
-      </header>
-
-      <div className="dk-tool__grid">
-        <aside className="dk-panel" aria-label="Kartlag">
-          <div className="dk-panel__block">
-            <h3>Språktrekk</h3>
-            <ul className="dk-layers">
-              {LAYERS.map((layer) => {
-                const on = active[layer.id].length > 0;
-                return (
-                  <li className="dk-layeritem" data-on={on ? "1" : undefined} key={layer.id} style={{ "--lc": layer.color } as CSSProperties}>
-                    <label className="dk-switch">
-                      <input checked={on} onChange={() => toggleLayer(layer)} type="checkbox" />
-                      <span className="dk-switch__track" aria-hidden="true" />
-                      <span className="dk-switch__name">{layer.name}</span>
-                    </label>
-                    <p className="dk-layeritem__hint">{layer.hint}</p>
-                    <ul className="dk-cats">
-                      {layer.cats.map((cat) => (
-                        <li key={cat.v}>
-                          <label className="dk-cat" style={{ "--cc": cat.color ?? layer.color } as CSSProperties}>
-                            <input checked={active[layer.id].includes(cat.v)} onChange={() => toggleCat(layer, cat.v)} type="checkbox" />
-                            <span className="dk-glyph" data-light={cat.light ? "1" : undefined} aria-hidden="true">
-                              {cat.sym}
-                            </span>
-                            <span>{cat.label}</span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                );
-              })}
-            </ul>
+    <>
+      <section aria-labelledby="kart-tittel" className="dk-tool" data-locked={locked ? "1" : undefined} id="kart">
+        <aside aria-label="Kartvalg" className="dk-side">
+          <div className="dk-titlewrap">
+            <h2 aria-describedby="kart-hjelp" id="kart-tittel" tabIndex={0}>
+              Dialektkartet
+              <span aria-hidden="true" className="dk-titlewrap__i">
+                ?
+              </span>
+            </h2>
+            <p className="dk-titlehelp" id="kart-hjelp" role="tooltip">
+              Velg et ferdig utvalg eller slå på lagene du vil sammenligne. Trykk på en kommune eller en rosa prikk, så kommer stedet, lydopptaket og teksten
+              fram til høyre i kartet.
+            </p>
           </div>
-          <div className="dk-panel__block">
-            <h3>Kartgrunnlag</h3>
-            <div className="dk-basegrid">
-              <label className="dk-check">
-                <input checked={showFylker} onChange={() => setShowFylker(!showFylker)} type="checkbox" /> Fylker
-              </label>
-              <div className="dk-seg" role="group" aria-label="Fylkesinndeling">
-                <button aria-pressed={fylkeEra === "2024"} onClick={() => setFylkeEra("2024")} type="button">
-                  I dag
+
+          <div className="dk-presets" role="group" aria-label="Ferdige utvalg">
+            {PRESETS.map((p) => (
+              <button aria-pressed={preset === p.id} className="dk-preset" key={p.id} onClick={() => applyPreset(p.id)} title={p.note} type="button">
+                <strong>{p.name}</strong>
+                <span>{p.note}</span>
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="dk-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              focusKommune(query);
+            }}
+            role="search"
+          >
+            <label className="dk-sr" htmlFor="dk-sok">
+              Finn kommune
+            </label>
+            <input
+              autoComplete="off"
+              id="dk-sok"
+              list="dk-kommuneliste"
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (model?.kommuner.some((k) => k.navn.toLowerCase() === e.target.value.toLowerCase())) focusKommune(e.target.value);
+              }}
+              placeholder="Finn kommune, f.eks. Vinje"
+              value={query}
+            />
+            <datalist id="dk-kommuneliste">
+              {model?.kommuner
+                .map((k) => k.navn)
+                .sort((a, b) => a.localeCompare(b, "nb"))
+                .map((n) => <option key={n} value={n} />)}
+            </datalist>
+          </form>
+          <button aria-pressed={hoverSound} className="dk-hoversound" onClick={toggleHoverSound} type="button">
+            <span aria-hidden="true" className="dk-hoversound__icon" />
+            {hoverSound ? "Lyd når du holder over: på" : "Lyd når du holder over: av"}
+          </button>
+
+          <div className="dk-panel">
+            <div className="dk-panel__block">
+              <h3>Språktrekk</h3>
+              <ul className="dk-layers">
+                {LAYERS.map((layer) => {
+                  const on = active[layer.id].length > 0;
+                  return (
+                    <li className="dk-layeritem" data-on={on ? "1" : undefined} key={layer.id} style={{ "--lc": layer.color } as CSSProperties}>
+                      <label className="dk-switch">
+                        <input checked={on} onChange={() => toggleLayer(layer)} type="checkbox" />
+                        <span aria-hidden="true" className="dk-switch__track" />
+                        <span className="dk-switch__name">{layer.name}</span>
+                      </label>
+                      <p className="dk-layeritem__hint">{layer.hint}</p>
+                      <ul className="dk-cats">
+                        {layer.cats.map((cat) => (
+                          <li key={cat.v}>
+                            <label className="dk-cat" style={{ "--cc": cat.color ?? layer.color } as CSSProperties}>
+                              <input checked={active[layer.id].includes(cat.v)} onChange={() => toggleCat(layer, cat.v)} type="checkbox" />
+                              <span aria-hidden="true" className="dk-glyph" data-light={cat.light ? "1" : undefined}>
+                                {cat.sym}
+                              </span>
+                              <span>{cat.label}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div className="dk-panel__block">
+              <h3>Kartgrunnlag</h3>
+              <div className="dk-basegrid">
+                <label className="dk-check">
+                  <input checked={showFylker} onChange={() => setShowFylker(!showFylker)} type="checkbox" /> Fylker
+                </label>
+                <div className="dk-seg" role="group" aria-label="Fylkesinndeling">
+                  <button aria-pressed={fylkeEra === "2024"} onClick={() => setFylkeEra("2024")} type="button">
+                    I dag
+                  </button>
+                  <button aria-pressed={fylkeEra === "gammel"} onClick={() => setFylkeEra("gammel")} type="button">
+                    Før 2020
+                  </button>
+                </div>
+                <label className="dk-check">
+                  <input checked={showCities} onChange={() => setShowCities(!showCities)} type="checkbox" /> Byer og steder
+                </label>
+                <label className="dk-check">
+                  <input checked={showPins} onChange={() => setShowPins(!showPins)} type="checkbox" /> Lydopptak
+                </label>
+                <label className="dk-check">
+                  <input checked={showKommuner} onChange={() => setShowKommuner(!showKommuner)} type="checkbox" /> Kommunegrenser
+                </label>
+                <label className="dk-check">
+                  <input checked={showSub} onChange={() => setShowSub(!showSub)} type="checkbox" /> Dialektområder (Skjekkeland)
+                </label>
+              </div>
+              <div className="dk-seg dk-seg--wide" role="group" aria-label="Visning">
+                <button aria-pressed={mode === "symbols"} onClick={() => setMode("symbols")} type="button">
+                  Bokstavsymboler
                 </button>
-                <button aria-pressed={fylkeEra === "gammel"} onClick={() => setFylkeEra("gammel")} type="button">
-                  Før 2020
+                <button aria-pressed={mode === "colors"} onClick={() => setMode("colors")} type="button">
+                  Fargeflater
                 </button>
               </div>
-              <label className="dk-check">
-                <input checked={showCities} onChange={() => setShowCities(!showCities)} type="checkbox" /> Byer og steder
-              </label>
-              <label className="dk-check">
-                <input checked={showPins} onChange={() => setShowPins(!showPins)} type="checkbox" /> Lydopptak
-              </label>
-              <label className="dk-check">
-                <input checked={showKommuner} onChange={() => setShowKommuner(!showKommuner)} type="checkbox" /> Kommunegrenser
-              </label>
-              <label className="dk-check">
-                <input checked={showSub} onChange={() => setShowSub(!showSub)} type="checkbox" /> Dialektområder (Skjekkeland)
-              </label>
-            </div>
-            <div className="dk-seg dk-seg--wide" role="group" aria-label="Visning">
-              <button aria-pressed={mode === "symbols"} onClick={() => setMode("symbols")} type="button">
-                Bokstavsymboler
-              </button>
-              <button aria-pressed={mode === "colors"} onClick={() => setMode("colors")} type="button">
-                Fargeflater
-              </button>
             </div>
           </div>
         </aside>
 
         <div className="dk-stage">
-          <div className="dk-stage__bar">
-            <form
-              className="dk-search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                focusKommune(query);
-              }}
-              role="search"
-            >
-              <label className="dk-sr" htmlFor="dk-sok">
-                Finn kommune
-              </label>
-              <input
-                autoComplete="off"
-                id="dk-sok"
-                list="dk-kommuneliste"
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  if (model?.kommuner.some((k) => k.navn.toLowerCase() === e.target.value.toLowerCase())) focusKommune(e.target.value);
-                }}
-                placeholder="Finn kommune, f.eks. Vinje"
-                value={query}
-              />
-              <datalist id="dk-kommuneliste">
-                {model?.kommuner
-                  .map((k) => k.navn)
-                  .sort((a, b) => a.localeCompare(b, "nb"))
-                  .map((n) => <option key={n} value={n} />)}
-              </datalist>
-            </form>
-            <button aria-pressed={hoverSound} className="dk-hoversound" onClick={toggleHoverSound} type="button">
-              <span aria-hidden="true" className="dk-hoversound__icon" />
-              {hoverSound ? "Lyd når du holder over: på" : "Lyd når du holder over: av"}
-            </button>
-          </div>
-
           <div className="dk-map" data-mode={mode}>
-            {error ? <p className="dk-map__msg">{error}</p> : null}
-            {!model && !error ? <p className="dk-map__msg">Tegner kartet…</p> : null}
-            <svg aria-label="Kart over norske dialekttrekk" ref={svgRef} role="img" viewBox={`0 0 ${W} ${H}`}>
-              <defs>
-                {activeLayers.map((layer, i) => {
-                  const k = Math.max(1, Math.ceil(Math.sqrt(activeLayers.length)));
-                  const cell = SLOT * k;
-                  const x = SLOT * (i % k) + SLOT / 2;
-                  const y = SLOT * Math.floor(i / k) + SLOT / 2 + 3.2;
-                  return layer.cats
-                    .filter((cat) => active[layer.id].includes(cat.v))
-                    .map((cat) => {
-                      const size = cat.sym.length > 2 ? 6.8 : cat.sym.length > 1 ? 7.8 : 9.4;
-                      const glyph = (gx: number, gy: number) => (
-                        <text
-                          className="dk-patglyph"
-                          data-light={cat.light ? "1" : undefined}
-                          fill={cat.color ?? layer.color}
-                          fontSize={size}
-                          textAnchor="middle"
-                          x={gx}
-                          y={gy}
-                        >
-                          {cat.sym}
-                        </text>
-                      );
-                      return (
-                        <pattern
-                          data-sym=""
-                          height={cell * 2}
-                          id={`sym-${layer.id}-${cat.v}`}
-                          key={`${layer.id}-${cat.v}-${activeLayers.length}`}
-                          patternUnits="userSpaceOnUse"
-                          width={cell}
-                        >
-                          {glyph(x, y)}
-                          {glyph((x + cell / 2) % cell, y + cell)}
-                          {(x + cell / 2) % cell < size ? glyph(((x + cell / 2) % cell) + cell, y + cell) : null}
-                        </pattern>
-                      );
-                    });
-                })}
-              </defs>
-              <g ref={worldRef} className="dk-world">
-                {model ? (
-                  <>
-                    <g onClick={onClick} onPointerLeave={() => setHovered(null)} onPointerOver={onPointerOver}>
-                      {mapBody}
-                    </g>
-                    <g className="dk-layers-g">{layerBody}</g>
-                    {showKommuner ? <path className="dk-kmesh" d={model.kommuneMesh} /> : null}
-                    {showSub ? <path className="dk-submesh" d={model.subMesh} /> : null}
-                    {showFylker ? <path className="dk-fmesh" d={fylkeEra === "2024" ? model.fylkeMesh : model.gfylkeMesh} /> : null}
-                    <path className="dk-coast" d={model.coast} />
-                    {shown ? <path className="dk-hl" d={shown.d} /> : null}
-                    {showSub
-                      ? model.subLabels.map((l) => (
-                          <g className="dk-lbl dk-lbl--sub" key={l.n} transform={`translate(${l.x} ${l.y})`}>
-                            <g className="dk-inv">
-                              <text textAnchor="middle">{l.n}</text>
-                            </g>
-                          </g>
-                        ))
-                      : null}
-                    {showFylker
-                      ? (fylkeEra === "2024" ? model.fylkeLabels : model.gfylkeLabels).map((l) => (
-                          <g className="dk-lbl dk-lbl--fylke" data-small={SMALL_LABELS.has(l.n) ? "1" : undefined} key={l.n} transform={`translate(${l.x} ${l.y})`}>
-                            <g className="dk-inv">
-                              <text textAnchor="middle">{l.n}</text>
-                            </g>
-                          </g>
-                        ))
-                      : null}
-                    {showCities
-                      ? model.cities.map((c) => (
-                          <g className="dk-city" data-r={c.r} key={c.n} transform={`translate(${c.x} ${c.y})`}>
-                            <g className="dk-inv">
-                              <circle r={c.r === 1 ? 3.6 : 2.8} />
-                              <text x={6} y={4}>
-                                {c.n}
-                              </text>
-                            </g>
-                          </g>
-                        ))
-                      : null}
-                    {showPins
-                      ? model.clips.map((c) => (
-                          <g
-                            className="dk-pin"
-                            data-playing={playing?.id === c.id && !playing.paused ? "1" : undefined}
-                            key={c.id}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              play(c);
-                            }}
-                            transform={`translate(${c.x} ${c.y})`}
+            <div className="dk-map__canvas">
+              {error ? <p className="dk-map__msg">{error}</p> : null}
+              {!model && !error ? <p className="dk-map__msg">Tegner kartet…</p> : null}
+              <svg aria-label="Kart over norske dialekttrekk" ref={svgRef} role="img" viewBox={`0 0 ${W} ${H}`}>
+                <defs>
+                  {activeLayers.map((layer, i) => {
+                    const k = Math.max(1, Math.ceil(Math.sqrt(activeLayers.length)));
+                    const cell = SLOT * k;
+                    const x = SLOT * (i % k) + SLOT / 2;
+                    const y = SLOT * Math.floor(i / k) + SLOT / 2 + 3.2;
+                    return layer.cats
+                      .filter((cat) => active[layer.id].includes(cat.v))
+                      .map((cat) => {
+                        const size = cat.sym.length > 2 ? 6.8 : cat.sym.length > 1 ? 7.8 : 9.4;
+                        const glyph = (gx: number, gy: number) => (
+                          <text className="dk-patglyph" data-light={cat.light ? "1" : undefined} fill={cat.color ?? layer.color} fontSize={size} textAnchor="middle" x={gx} y={gy}>
+                            {cat.sym}
+                          </text>
+                        );
+                        return (
+                          <pattern
+                            data-sym=""
+                            height={cell * 2}
+                            id={`sym-${layer.id}-${cat.v}`}
+                            key={`${layer.id}-${cat.v}-${activeLayers.length}`}
+                            patternUnits="userSpaceOnUse"
+                            width={cell}
                           >
-                            <g className="dk-inv">
-                              <circle className="dk-pin__ring" r={9} />
-                              <circle className="dk-pin__dot" r={6} />
-                              <path d="M-2.2 -3 L3.2 0 L-2.2 3 Z" />
-                              <title>{`Lytt: ${c.label}`}</title>
+                            {glyph(x, y)}
+                            {glyph((x + cell / 2) % cell, y + cell)}
+                            {(x + cell / 2) % cell < size ? glyph(((x + cell / 2) % cell) + cell, y + cell) : null}
+                          </pattern>
+                        );
+                      });
+                  })}
+                </defs>
+                <g className="dk-world" ref={worldRef}>
+                  {model ? (
+                    <>
+                      <g onClick={onClick} onPointerLeave={() => setHovered(null)} onPointerOver={onPointerOver}>
+                        {mapBody}
+                      </g>
+                      <g className="dk-layers-g">{layerBody}</g>
+                      {showKommuner ? <path className="dk-kmesh" d={model.kommuneMesh} /> : null}
+                      {showSub ? <path className="dk-submesh" d={model.subMesh} /> : null}
+                      {showFylker ? <path className="dk-fmesh" d={fylkeEra === "2024" ? model.fylkeMesh : model.gfylkeMesh} /> : null}
+                      <path className="dk-coast" d={model.coast} />
+                      {hoverK && hoverK.nr !== shown?.nr ? <path className="dk-hl dk-hl--hover" d={hoverK.d} /> : null}
+                      {shown ? <path className="dk-hl" d={shown.d} /> : null}
+                      {showSub
+                        ? model.subLabels.map((l) => (
+                            <g className="dk-lbl dk-lbl--sub" key={l.n} transform={`translate(${l.x} ${l.y})`}>
+                              <g className="dk-inv">
+                                <text textAnchor="middle">{l.n}</text>
+                              </g>
                             </g>
-                          </g>
-                        ))
-                      : null}
-                  </>
-                ) : null}
-              </g>
-            </svg>
-            <div className="dk-zoom" role="group" aria-label="Zoom">
-              <button aria-label="Zoom inn" onClick={() => zoomApi.current?.by(1.8)} type="button">
-                +
-              </button>
-              <button aria-label="Zoom ut" onClick={() => zoomApi.current?.by(1 / 1.8)} type="button">
-                −
-              </button>
-              <button aria-label="Vis hele landet" className="dk-zoom__all" onClick={() => zoomApi.current?.reset()} type="button">
-                Hele landet
-              </button>
+                          ))
+                        : null}
+                      {showFylker
+                        ? (fylkeEra === "2024" ? model.fylkeLabels : model.gfylkeLabels).map((l) => (
+                            <g className="dk-lbl dk-lbl--fylke" data-small={SMALL_LABELS.has(l.n) ? "1" : undefined} key={l.n} transform={`translate(${l.x} ${l.y})`}>
+                              <g className="dk-inv">
+                                <text textAnchor="middle">{l.n}</text>
+                              </g>
+                            </g>
+                          ))
+                        : null}
+                      {showCities
+                        ? model.cities.map((c) => (
+                            <g className="dk-city" data-r={c.r} key={c.n} transform={`translate(${c.x} ${c.y})`}>
+                              <g className="dk-inv">
+                                <circle r={c.r === 1 ? 3.6 : 2.8} />
+                                <text x={6} y={4}>
+                                  {c.n}
+                                </text>
+                              </g>
+                            </g>
+                          ))
+                        : null}
+                      {showPins
+                        ? model.clips.map((c) => (
+                            <g
+                              className="dk-pin"
+                              data-active={featuredClip?.id === c.id ? "1" : undefined}
+                              data-playing={playing?.id === c.id && !playing.paused ? "1" : undefined}
+                              key={c.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openClip(c);
+                              }}
+                              transform={`translate(${c.x} ${c.y})`}
+                            >
+                              <g className="dk-inv">
+                                <circle className="dk-pin__ring" r={9} />
+                                <circle className="dk-pin__dot" r={6} />
+                                <path d="M-2.2 -3 L3.2 0 L-2.2 3 Z" />
+                                <title>{`Lytt: ${c.label}`}</title>
+                              </g>
+                            </g>
+                          ))
+                        : null}
+                    </>
+                  ) : null}
+                </g>
+              </svg>
+              {hoverK ? (
+                <p className="dk-hoverlabel" aria-hidden="true">
+                  {hoverK.navn}
+                  <span>{AREA_NAMES[hoverK.h]}</span>
+                </p>
+              ) : null}
+              <div className="dk-zoom" role="group" aria-label="Kartkontroller">
+                <button aria-pressed={locked} className="dk-lock" onClick={() => setLocked(!locked)} title={locked ? "Lås opp kartet (Esc)" : "Lås kartet til skjermen"} type="button">
+                  <span aria-hidden="true" className="dk-lock__icon" data-open={locked ? undefined : "1"} />
+                  {locked ? "Lås opp" : "Lås kartet"}
+                </button>
+                <button aria-label="Zoom inn" onClick={() => zoomApi.current?.by(1.8)} type="button">
+                  +
+                </button>
+                <button aria-label="Zoom ut" onClick={() => zoomApi.current?.by(1 / 1.8)} type="button">
+                  −
+                </button>
+                <button aria-label="Vis hele landet" className="dk-zoom__all" onClick={() => zoomApi.current?.reset()} type="button">
+                  Hele landet
+                </button>
+              </div>
+              <p className="dk-map__hint" data-show={wheelHint ? "1" : undefined}>
+                Hold Ctrl (eller ⌘) og rull for å zoome, eller lås kartet
+              </p>
+              {!locked ? <p className="dk-map__touch">Bruk to fingre for å flytte kartet, eller lås det</p> : null}
             </div>
-            <p className="dk-map__hint" data-show={wheelHint ? "1" : undefined}>
-              Hold Ctrl (eller ⌘) og rull for å zoome
-            </p>
-            <p className="dk-map__touch">Bruk to fingre for å flytte og zoome kartet</p>
 
+            <aside aria-label="Dialekteksempel" aria-live="polite" className="dk-card" data-empty={shown ? undefined : "1"}>
+              {shown ? (
+                <>
+                  <div className="dk-card__head">
+                    <p className="dk-card__area" style={{ "--ac": `var(--area-${shown.h})` } as CSSProperties}>
+                      {AREA_NAMES[shown.h]} · {shown.sub}
+                    </p>
+                    <h3>{shown.navn}</h3>
+                    <p className="dk-card__fylke">
+                      {shown.fylke} fylke{shown.gfylke !== shown.fylke ? ` (før 2020: ${shown.gfylke})` : ""}
+                    </p>
+                    <button aria-label="Lukk" className="dk-card__close" onClick={closeCard} type="button">
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  </div>
+                  <div className="dk-card__body">
+                    {featuredClip ? (
+                      <ClipPlayer clip={featuredClip} distanceKm={featuredKm} featured onPlay={() => play(featuredClip)} state={stateOf(featuredClip.id)} />
+                    ) : null}
+                    <h4 className="dk-card__sub">Språktrekk i {shown.navn}</h4>
+                    <dl className="dk-traits">
+                      {LAYERS.filter((l) => l.id !== "h").map((layer) => {
+                        const cat = catOf(layer, shown);
+                        return (
+                          <div className="dk-trait" data-none={cat ? undefined : "1"} key={layer.id} style={{ "--lc": layer.color } as CSSProperties}>
+                            <dt>{layer.name}</dt>
+                            <dd>
+                              <span aria-hidden="true" className="dk-glyph dk-glyph--sm" data-light={cat?.light ? "1" : undefined}>
+                                {cat ? cat.sym : "·"}
+                              </span>
+                              {cat ? cat.short : "nei"}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                    {others.length ? (
+                      <>
+                        <h4 className="dk-card__sub">Flere opptak i nærheten</h4>
+                        <ul className="dk-cliplist">
+                          {others.map(({ c, d }) => (
+                            <li key={c.id}>
+                              <ClipPlayer clip={c} distanceKm={Math.round(d * (model?.kmPerUnit ?? 1.3))} onPlay={() => play(c)} state={stateOf(c.id)} />
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <div className="dk-card__empty">
+                  <span aria-hidden="true" className="dk-card__pulse">
+                    <i />
+                  </span>
+                  <h3>Trykk på dialekteksemplene</h3>
+                  <p>Trykk på en rosa prikk eller en kommune i kartet. Her kommer stedet, lydopptaket og teksten fram.</p>
+                  <p className="dk-card__tip">Tips: skru på «Lyd når du holder over» og før musa langs kysten fra Bergen til Kristiansand.</p>
+                </div>
+              )}
+            </aside>
           </div>
+
           <div className="dk-quick" role="group" aria-label="Slå språktrekk av og på">
             {LAYERS.map((layer) => (
               <button
@@ -702,81 +815,23 @@ export function DialectMap() {
                 style={{ "--lc": layer.color } as CSSProperties}
                 type="button"
               >
-                <span aria-hidden="true">{layer.cats[0].sym}</span>
+                <span>{layer.cats[0].sym}</span>
                 {layer.name}
               </button>
             ))}
           </div>
-          {activeLayers.length ? (
-            <ul className="dk-legend" aria-label="Aktive lag">
-              {activeLayers.map((l) => (
-                <li key={l.id} style={{ "--lc": l.color } as CSSProperties}>
-                  <span className="dk-legend__line" data-dashed={l.dashed ? "1" : undefined} aria-hidden="true" />
-                  {l.name}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="dk-legend dk-legend--empty">Ingen språktrekk er slått på. Velg et lag eller et ferdig utvalg.</p>
-          )}
         </div>
+      </section>
 
-        <aside className="dk-profile" aria-live="polite" aria-label="Dialektprofil">
-          {shown ? (
-            <>
-              <div className="dk-profile__head">
-                <p className="dk-profile__area" style={{ "--ac": `var(--area-${shown.h})` } as CSSProperties}>
-                  {AREA_NAMES[shown.h]} · {shown.sub}
-                </p>
-                <h3>{shown.navn}</h3>
-                <p className="dk-profile__fylke">
-                  {shown.fylke} fylke{shown.gfylke !== shown.fylke ? ` (før 2020: ${shown.gfylke})` : ""}
-                </p>
-                {selected ? (
-                  <button className="dk-profile__close" onClick={() => setSelected(null)} type="button">
-                    Lukk
-                  </button>
-                ) : null}
-              </div>
-              <dl className="dk-traits">
-                {LAYERS.filter((l) => l.id !== "h").map((layer) => {
-                  const cat = catOf(layer, shown);
-                  return (
-                    <div className="dk-trait" data-none={cat ? undefined : "1"} key={layer.id} style={{ "--lc": layer.color } as CSSProperties}>
-                      <dt>{layer.name}</dt>
-                      <dd>
-                        <span className="dk-glyph dk-glyph--sm" data-light={cat?.light ? "1" : undefined} aria-hidden="true">
-                          {cat ? cat.sym : "·"}
-                        </span>
-                        {cat ? cat.short : "nei"}
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
-              <h4 className="dk-profile__sub">Lytt i nærheten</h4>
-              <ul className="dk-cliplist">
-                {nearby.map(({ c, d }, i) => (
-                  <li key={c.id}>
-                    <ClipPlayer clip={c} distanceKm={Math.round(d * (model?.kmPerUnit ?? 1.3))} featured={i === 0} onPlay={() => play(c)} state={playing?.id === c.id ? (playing.paused ? "paused" : "playing") : "idle"} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <div className="dk-profile__empty">
-              <h3>Dialektprofil</h3>
-              <p>Hold over eller trykk på en kommune. Da ser du hvilke språktrekk som hører hjemme der, og kan spille av ekte opptak fra stedene i nærheten.</p>
-              <p className="dk-profile__tip">Tips: skru på «Lyd når du holder over» og beveg musa langs kysten fra Bergen til Kristiansand.</p>
-            </div>
-          )}
-        </aside>
-      </div>
-
-      {model ? <Recordings clips={model.clips} onPlay={play} playing={playing} /> : null}
-    </section>
+      {model ? (
+        <section aria-label="Alle opptak" className="dk-recs-wrap">
+          <Recordings clips={model.clips} onPlay={openClip} playing={playing} />
+        </section>
+      ) : null}
+    </>
   );
 }
+
 
 function highlight(text: string, hits: string[]) {
   const set = new Set(hits.map((h) => h.toLowerCase()));
