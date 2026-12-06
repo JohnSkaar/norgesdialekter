@@ -99,7 +99,7 @@ html {
   height: 32px;
   color: var(--paper);
 }
-.dk-brand__iso {
+.dk-brand__d {
   stroke: var(--lyng-2);
 }
 .dk-nav__links {
@@ -1473,10 +1473,8 @@ html {
   padding: 8px;
 }
 .dk-mini .dk-clip__text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
+  max-height: 6.6em;
+  overflow-y: auto;
   font-size: 14px;
 }
 .dk-mini__hint {
@@ -1671,4 +1669,36 @@ html {
     width: calc(100% - 16px);
     max-height: calc(100% - 76px);
   }
+}
+
+/* Valg mellom korte klipp og lengre utdrag */
+.dk-length {
+  display: flex;
+  margin: 0 0 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.dk-length button {
+  flex: 1;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.dk-length button + button {
+  border-left: 1.5px solid var(--ink);
+}
+.dk-length button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+.dk-recs__switch {
+  max-width: 420px;
+  margin-bottom: 18px;
 }

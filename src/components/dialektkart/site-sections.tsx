@@ -7,9 +7,10 @@ export function SiteNav() {
     <header className="dk-nav">
       <a className="dk-brand" href="#top">
         <svg aria-hidden="true" className="dk-brand__mark" viewBox="0 0 32 32">
-          <rect fill="currentColor" height="32" opacity="0.14" rx="9" width="32" />
-          <path d="M9 7v17h12" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="3.2" />
-          <path className="dk-brand__iso" d="M5 15c4-3 7 3 11 0s7 3 11 0" fill="none" strokeDasharray="2.4 2.6" strokeLinecap="round" strokeWidth="1.8" />
+          <rect fill="currentColor" height="32" opacity="0.14" rx="8" width="32" />
+          <path d="M6.5 24V8.5L16.5 24V8.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2" />
+          <circle className="dk-brand__d" cx="22.4" cy="20.6" fill="none" r="3.3" strokeWidth="2.4" />
+          <path className="dk-brand__d" d="M25.7 13.5V24" fill="none" strokeLinecap="round" strokeWidth="2.4" />
         </svg>
         <span>Norges dialekter</span>
       </a>

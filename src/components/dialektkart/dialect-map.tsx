@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent as RMouseEvent, PointerEvent as RPointerEvent } from "react";
+import type { CSSProperties, MouseEvent as RMouseEvent, PointerEvent as RPointerEvent, ReactNode } from "react";
 import { geoPath, geoTransverseMercator } from "d3-geo";
 import type { GeoPermissibleObjects } from "d3-geo";
 import { feature, merge, mesh } from "topojson-client";
@@ -17,6 +17,7 @@ type KommuneShape = Kommune & { d: string; cx: number; cy: number };
 type CatPaths = { fill: string; edge: string };
 type Label = { n: string; x: number; y: number };
 type ClipPos = Clip & { x: number; y: number; area: string };
+type LongClip = Pick<Clip, "id" | "file" | "dur" | "text" | "hits" | "peaks">;
 
 interface Model {
   kommuner: KommuneShape[];
@@ -171,6 +172,9 @@ export function DialectMap() {
   const [selectedClip, setSelectedClip] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [longMode, setLongMode] = useState(false);
+  const [longData, setLongData] = useState<Map<string, LongClip> | null>(null);
+  const [longLoading, setLongLoading] = useState(false);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
@@ -363,7 +367,7 @@ export function DialectMap() {
         const k = model.byNr.get(nr);
         if (!k) return;
         const best = nearestClips(model, k, 1)[0];
-        if (best && playingRef.current?.id !== best.c.id) play(best.c, false);
+        if (best && playingRef.current?.id !== best.c.id) play(versionOf(best.c), false);
       }, 450);
     }
   };
@@ -379,13 +383,50 @@ export function DialectMap() {
     const k = model?.kommuner.find((x) => x.navn === c.kommune);
     if (k) setSelected(k.nr);
     setSelectedClip(c.id);
-    play(c);
+    play(versionOf(c));
   };
 
   const closeCard = () => {
     setSelected(null);
     setSelectedClip(null);
   };
+
+  const versionOf = useCallback(
+    <T extends Clip>(c: T): T => {
+      if (!longMode) return c;
+      const l = longData?.get(c.id);
+      return l ? { ...c, file: l.file, dur: l.dur, text: l.text, hits: l.hits, peaks: l.peaks } : c;
+    },
+    [longMode, longData],
+  );
+
+  const setLength = (wantLong: boolean) => {
+    if (wantLong === longMode) return;
+    audioRef.current?.pause();
+    const cur = playingRef.current;
+    if (cur) document.querySelectorAll<HTMLElement>(`[data-wave="${cur.id}"]`).forEach((el) => el.style.setProperty("--p", "0"));
+    setPlaying(null);
+    setLongMode(wantLong);
+    if (wantLong && !longData && !longLoading) {
+      setLongLoading(true);
+      fetch("/data/clips-lang.json")
+        .then((r) => r.json() as Promise<LongClip[]>)
+        .then((arr) => setLongData(new Map(arr.map((x) => [x.id, x]))))
+        .catch(() => setLongMode(false))
+        .finally(() => setLongLoading(false));
+    }
+  };
+
+  const lengthSwitch = (
+    <div aria-label="Lengde på opptaket" className="dk-length" role="group">
+      <button aria-pressed={!longMode} onClick={() => setLength(false)} type="button">
+        Kort klipp
+      </button>
+      <button aria-pressed={longMode} onClick={() => setLength(true)} type="button">
+        {longLoading ? "Laster…" : "Lengre utdrag (ca. 1 min)"}
+      </button>
+    </div>
+  );
 
   useEffect(() => {
     menuOpenRef.current = menuOpen;
@@ -484,7 +525,8 @@ export function DialectMap() {
   }, [model, active, mode, activeLayers]);
 
   const nearby = shown && model ? nearestClips(model, shown, 4) : [];
-  const featuredClip = shown && model ? (selectedClip ? model.clips.find((c) => c.id === selectedClip) : undefined) ?? nearby[0]?.c : undefined;
+  const featuredBase = shown && model ? (selectedClip ? model.clips.find((c) => c.id === selectedClip) : undefined) ?? nearby[0]?.c : undefined;
+  const featuredClip = featuredBase ? versionOf(featuredBase) : undefined;
   const featuredKm =
     shown && featuredClip && model ? Math.round(Math.hypot(featuredClip.x - shown.cx, featuredClip.y - shown.cy) * model.kmPerUnit) : undefined;
   const others = nearby.filter((n) => n.c.id !== featuredClip?.id).slice(0, 2);
@@ -774,6 +816,7 @@ export function DialectMap() {
                             <span aria-hidden="true">×</span>
                           </button>
                         </div>
+                        {lengthSwitch}
                         {featuredClip ? (
                           <ClipPlayer clip={featuredClip} distanceKm={featuredKm} featured onPlay={() => play(featuredClip)} state={stateOf(featuredClip.id)} />
                         ) : null}
@@ -849,6 +892,7 @@ export function DialectMap() {
                     </button>
                   </div>
                   <div className="dk-card__body">
+                    {lengthSwitch}
                     {featuredClip ? (
                       <ClipPlayer clip={featuredClip} distanceKm={featuredKm} featured onPlay={() => play(featuredClip)} state={stateOf(featuredClip.id)} />
                     ) : null}
@@ -875,7 +919,7 @@ export function DialectMap() {
                         <ul className="dk-cliplist">
                           {others.map(({ c, d }) => (
                             <li key={c.id}>
-                              <ClipPlayer clip={c} distanceKm={Math.round(d * (model?.kmPerUnit ?? 1.3))} onPlay={() => play(c)} state={stateOf(c.id)} />
+                              <ClipPlayer clip={versionOf(c)} distanceKm={Math.round(d * (model?.kmPerUnit ?? 1.3))} onPlay={() => play(versionOf(c))} state={stateOf(c.id)} />
                             </li>
                           ))}
                         </ul>
@@ -902,7 +946,7 @@ export function DialectMap() {
 
       {model ? (
         <section aria-label="Alle opptak" className="dk-recs-wrap">
-          <Recordings clips={model.clips} onPlay={openClip} playing={playing} />
+          <Recordings clips={model.clips.map(versionOf)} lengthSwitch={lengthSwitch} longMode={longMode} onPlay={openClip} playing={playing} />
         </section>
       ) : null}
     </>
@@ -960,8 +1004,12 @@ function Recordings({
   clips,
   onPlay,
   playing,
+  lengthSwitch,
+  longMode,
 }: {
   clips: ClipPos[];
+  lengthSwitch: ReactNode;
+  longMode: boolean;
   onPlay: (c: Clip) => void;
   playing: { id: string; paused: boolean } | null;
 }) {
@@ -969,7 +1017,11 @@ function Recordings({
   return (
     <div className="dk-recs" id="opptak">
       <h3>Alle {clips.length} opptakene</h3>
-      <p>Korte utdrag av fri tale fra Nasjonalbibliotekets taledatabase NB Tale. Transkripsjonen er normalisert til bokmål, så lytt etter hvordan ordene faktisk uttales.</p>
+      <p>
+        {longMode ? "Utdrag på rundt ett minutt" : "Korte utdrag"} av fri tale fra Nasjonalbibliotekets taledatabase NB Tale. Hvert opptak er i snitt rundt to
+        minutter, og du kan velge korte klipp eller lengre utdrag. Transkripsjonen er normalisert til bokmål, så lytt etter hvordan ordene faktisk uttales.
+      </p>
+      <div className="dk-recs__switch">{lengthSwitch}</div>
       <div className="dk-recs__cols">
         {groups.map((g) => (
           <div className="dk-recs__col" key={g.a} style={{ "--ac": `var(--area-${g.a})` } as CSSProperties}>
