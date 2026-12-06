@@ -170,6 +170,7 @@ export function DialectMap() {
   const [wheelHint, setWheelHint] = useState(false);
   const [selectedClip, setSelectedClip] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
@@ -182,6 +183,7 @@ export function DialectMap() {
   const hoverSoundRef = useRef(hoverSound);
   const playingRef = useRef(playing);
   const lockedRef = useRef(locked);
+  const menuOpenRef = useRef(menuOpen);
 
   useEffect(() => {
     hoverSoundRef.current = hoverSound;
@@ -386,6 +388,15 @@ export function DialectMap() {
   };
 
   useEffect(() => {
+    menuOpenRef.current = menuOpen;
+  }, [menuOpen]);
+
+  const toggleLock = () => {
+    setMenuOpen(false);
+    setLocked((l) => !l);
+  };
+
+  useEffect(() => {
     lockedRef.current = locked;
     const svg = svgRef.current;
     if (svg) svg.style.touchAction = locked ? "none" : "pan-x pan-y";
@@ -394,7 +405,9 @@ export function DialectMap() {
     const prev = root.style.overflow;
     root.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLocked(false);
+      if (e.key !== "Escape") return;
+      if (menuOpenRef.current) setMenuOpen(false);
+      else setLocked(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -476,6 +489,62 @@ export function DialectMap() {
     shown && featuredClip && model ? Math.round(Math.hypot(featuredClip.x - shown.cx, featuredClip.y - shown.cy) * model.kmPerUnit) : undefined;
   const others = nearby.filter((n) => n.c.id !== featuredClip?.id).slice(0, 2);
   const stateOf = (id: string): "idle" | "playing" | "paused" => (playing?.id === id ? (playing.paused ? "paused" : "playing") : "idle");
+
+  const baseControls = (
+    <>
+              <div className="dk-basegrid">
+                <label className="dk-check">
+                  <input checked={showFylker} onChange={() => setShowFylker(!showFylker)} type="checkbox" /> Fylker
+                </label>
+                <div className="dk-seg" role="group" aria-label="Fylkesinndeling">
+                  <button aria-pressed={fylkeEra === "2024"} onClick={() => setFylkeEra("2024")} type="button">
+                    I dag
+                  </button>
+                  <button aria-pressed={fylkeEra === "gammel"} onClick={() => setFylkeEra("gammel")} type="button">
+                    Før 2020
+                  </button>
+                </div>
+                <label className="dk-check">
+                  <input checked={showCities} onChange={() => setShowCities(!showCities)} type="checkbox" /> Byer og steder
+                </label>
+                <label className="dk-check">
+                  <input checked={showPins} onChange={() => setShowPins(!showPins)} type="checkbox" /> Lydopptak
+                </label>
+                <label className="dk-check">
+                  <input checked={showKommuner} onChange={() => setShowKommuner(!showKommuner)} type="checkbox" /> Kommunegrenser
+                </label>
+                <label className="dk-check">
+                  <input checked={showSub} onChange={() => setShowSub(!showSub)} type="checkbox" /> Dialektområder (Skjekkeland)
+                </label>
+              </div>
+              <div className="dk-seg dk-seg--wide" role="group" aria-label="Visning">
+                <button aria-pressed={mode === "symbols"} onClick={() => setMode("symbols")} type="button">
+                  Bokstavsymboler
+                </button>
+                <button aria-pressed={mode === "colors"} onClick={() => setMode("colors")} type="button">
+                  Fargeflater
+                </button>
+              </div>
+    </>
+  );
+
+  const layerChips = (
+    <div className="dk-chips" role="group" aria-label="Slå språktrekk av og på">
+      {LAYERS.map((layer) => (
+        <button
+          aria-pressed={active[layer.id].length > 0}
+          className="dk-quick__chip"
+          key={layer.id}
+          onClick={() => toggleLayer(layer)}
+          style={{ "--lc": layer.color } as CSSProperties}
+          type="button"
+        >
+          <span>{layer.cats[0].sym}</span>
+          {layer.name}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <>
@@ -571,39 +640,7 @@ export function DialectMap() {
             </div>
             <div className="dk-panel__block">
               <h3>Kartgrunnlag</h3>
-              <div className="dk-basegrid">
-                <label className="dk-check">
-                  <input checked={showFylker} onChange={() => setShowFylker(!showFylker)} type="checkbox" /> Fylker
-                </label>
-                <div className="dk-seg" role="group" aria-label="Fylkesinndeling">
-                  <button aria-pressed={fylkeEra === "2024"} onClick={() => setFylkeEra("2024")} type="button">
-                    I dag
-                  </button>
-                  <button aria-pressed={fylkeEra === "gammel"} onClick={() => setFylkeEra("gammel")} type="button">
-                    Før 2020
-                  </button>
-                </div>
-                <label className="dk-check">
-                  <input checked={showCities} onChange={() => setShowCities(!showCities)} type="checkbox" /> Byer og steder
-                </label>
-                <label className="dk-check">
-                  <input checked={showPins} onChange={() => setShowPins(!showPins)} type="checkbox" /> Lydopptak
-                </label>
-                <label className="dk-check">
-                  <input checked={showKommuner} onChange={() => setShowKommuner(!showKommuner)} type="checkbox" /> Kommunegrenser
-                </label>
-                <label className="dk-check">
-                  <input checked={showSub} onChange={() => setShowSub(!showSub)} type="checkbox" /> Dialektområder (Skjekkeland)
-                </label>
-              </div>
-              <div className="dk-seg dk-seg--wide" role="group" aria-label="Visning">
-                <button aria-pressed={mode === "symbols"} onClick={() => setMode("symbols")} type="button">
-                  Bokstavsymboler
-                </button>
-                <button aria-pressed={mode === "colors"} onClick={() => setMode("colors")} type="button">
-                  Fargeflater
-                </button>
-              </div>
+              {baseControls}
             </div>
           </div>
         </aside>
@@ -715,14 +752,68 @@ export function DialectMap() {
                   ) : null}
                 </g>
               </svg>
-              {hoverK ? (
+              {hoverK && !locked ? (
                 <p className="dk-hoverlabel" aria-hidden="true">
                   {hoverK.navn}
                   <span>{AREA_NAMES[hoverK.h]}</span>
                 </p>
               ) : null}
+              {locked ? (
+                <div className="dk-float">
+                  <div aria-live="polite" className="dk-mini">
+                    {shown ? (
+                      <>
+                        <div className="dk-mini__head">
+                          <div>
+                            <p className="dk-card__area" style={{ "--ac": `var(--area-${shown.h})` } as CSSProperties}>
+                              {AREA_NAMES[shown.h]} · {shown.sub}
+                            </p>
+                            <h3>{shown.navn}</h3>
+                          </div>
+                          <button aria-label="Lukk" className="dk-mini__x" onClick={closeCard} type="button">
+                            <span aria-hidden="true">×</span>
+                          </button>
+                        </div>
+                        {featuredClip ? (
+                          <ClipPlayer clip={featuredClip} distanceKm={featuredKm} featured onPlay={() => play(featuredClip)} state={stateOf(featuredClip.id)} />
+                        ) : null}
+                      </>
+                    ) : (
+                      <p className="dk-mini__hint">
+                        {hoverK ? (
+                          <>
+                            <b>{hoverK.navn}</b> {AREA_NAMES[hoverK.h]}
+                          </>
+                        ) : (
+                          "Trykk på en rosa prikk eller en kommune for å høre dialekten."
+                        )}
+                      </p>
+                    )}
+                    <button aria-expanded={menuOpen} className="dk-mini__menu" onClick={() => setMenuOpen(!menuOpen)} type="button">
+                      <span aria-hidden="true" className="dk-mini__burger" />
+                      {menuOpen ? "Lukk kartmenyen" : "Kartmeny"}
+                    </button>
+                  </div>
+                  {menuOpen ? (
+                    <div aria-label="Kartmeny" className="dk-menu" role="dialog">
+                      <h4>Ferdige utvalg</h4>
+                      <div className="dk-menu__presets">
+                        {PRESETS.map((p) => (
+                          <button aria-pressed={preset === p.id} key={p.id} onClick={() => applyPreset(p.id)} type="button">
+                            {p.name}
+                          </button>
+                        ))}
+                      </div>
+                      <h4>Språktrekk</h4>
+                      {layerChips}
+                      <h4>Kartunderlag</h4>
+                      {baseControls}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="dk-zoom" role="group" aria-label="Kartkontroller">
-                <button aria-pressed={locked} className="dk-lock" onClick={() => setLocked(!locked)} title={locked ? "Lås opp kartet (Esc)" : "Lås kartet til skjermen"} type="button">
+                <button aria-pressed={locked} className="dk-lock" onClick={toggleLock} title={locked ? "Lås opp kartet (Esc)" : "Lås kartet til skjermen"} type="button">
                   <span aria-hidden="true" className="dk-lock__icon" data-open={locked ? undefined : "1"} />
                   {locked ? "Lås opp" : "Lås kartet"}
                 </button>
@@ -805,21 +896,7 @@ export function DialectMap() {
             </aside>
           </div>
 
-          <div className="dk-quick" role="group" aria-label="Slå språktrekk av og på">
-            {LAYERS.map((layer) => (
-              <button
-                aria-pressed={active[layer.id].length > 0}
-                className="dk-quick__chip"
-                key={layer.id}
-                onClick={() => toggleLayer(layer)}
-                style={{ "--lc": layer.color } as CSSProperties}
-                type="button"
-              >
-                <span>{layer.cats[0].sym}</span>
-                {layer.name}
-              </button>
-            ))}
-          </div>
+          <div className="dk-quick">{layerChips}          </div>
         </div>
       </section>
 
