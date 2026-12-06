@@ -1,0 +1,35 @@
+name: Importer nettstedet
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Adressen til zip-filen med nettstedet"
+        required: true
+      sha256:
+        description: "SHA-256 for zip-filen"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Last ned, kontroller og pakk ut
+        env:
+          ZIP_URL: ${{ inputs.url }}
+          ZIP_SHA: ${{ inputs.sha256 }}
+        run: |
+          curl -fsSL "$ZIP_URL" -o /tmp/site.zip
+          echo "$ZIP_SHA  /tmp/site.zip" | sha256sum -c -
+          unzip -o -q /tmp/site.zip -d .
+      - name: Lagre i repoet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Importer nettstedet" || echo "Ingen endringer"
+          git push
