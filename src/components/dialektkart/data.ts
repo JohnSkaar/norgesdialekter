@@ -34,6 +34,10 @@ export interface Clip {
   place: string;
   /** Kommunenummer (2024) for stedet. */
   nr: string;
+  /** "lia" for eldre opptak fra LIA norsk (UiO). Mangler for NB Tale. */
+  src?: "lia";
+  /** Lydnær transkripsjon, bare for LIA-opptak. */
+  dial?: string;
 }
 
 export interface Cat {

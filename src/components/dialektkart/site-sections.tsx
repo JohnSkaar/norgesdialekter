@@ -101,6 +101,11 @@ const SOURCES = [
     u: "https://www.nb.no/sprakbanken/ressurskatalog/oai-nb-no-sbr-31/",
   },
   {
+    t: "LIA norsk – korpus av eldre dialektopptak. Tekstlaboratoriet, ILN, Universitetet i Oslo. CC BY-NC-SA 4.0",
+    d: "De lilla prikkene (eldre opptak, 1939–1996) er utdrag av de fritt nedlastbare opptakene og transkripsjonene fra LIA, valgt for steder der NB Tale mangler stemmer. Utdragene er klippet og lydnivået justert, og de deles videre under samme lisens: CC BY-NC-SA 4.0.",
+    u: "https://tekstlab.uio.no/LIA/norsk/index.html",
+  },
+  {
     t: "Kartverket: kommune- og fylkesgrenser 2024, via robhop/fylker-og-kommuner. CC BY 4.0",
     d: "Kartgrunnlaget. Grensene er forenklet for nettet.",
     u: "https://github.com/robhop/fylker-og-kommuner",
@@ -130,7 +135,8 @@ export function Sources() {
         ))}
       </ol>
       <p className="dk-footer">
-        Norges dialekter er et åpent kart for alle som er nysgjerrige på hvordan Norge snakker. Fritt å bruke og dele.
+        Norges dialekter er et åpent kart for alle som er nysgjerrige på hvordan Norge snakker. Fritt å bruke og dele. Lydklippene følger
+        lisensen til kilden de kommer fra: NB Tale er CC0, og de eldre opptakene fra LIA er CC BY-NC-SA 4.0 (ikke-kommersiell bruk, med kreditering).
         {typeof __CF_ANALYTICS__ !== "undefined" && __CF_ANALYTICS__
           ? " Vi teller besøk med Cloudflare Web Analytics, som ikke bruker informasjonskapsler og ikke lagrer personopplysninger om deg."
           : null}

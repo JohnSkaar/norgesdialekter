@@ -17,8 +17,8 @@ type KommuneShape = Kommune & { d: string; cx: number; cy: number };
 type CatPaths = { fill: string; edge: string };
 type Label = { n: string; x: number; y: number };
 type ClipPos = Clip & { x: number; y: number; area: string };
-type PlacePos = { id: string; label: string; x: number; y: number; clips: ClipPos[] };
-type LongClip = Pick<Clip, "id" | "file" | "dur" | "text" | "hits" | "peaks">;
+type PlacePos = { id: string; label: string; x: number; y: number; clips: ClipPos[]; old: boolean };
+type LongClip = Pick<Clip, "id" | "file" | "dur" | "text" | "hits" | "peaks" | "dial">;
 
 interface Model {
   kommuner: KommuneShape[];
@@ -125,7 +125,7 @@ function buildModel(topo: Topology, clips: Clip[]): Model {
     if (cur) {
       cur.clips.push(c);
       if (c.id === c.place) cur.label = c.label;
-    } else placeById.set(c.place, { id: c.place, label: c.label, x: c.x, y: c.y, clips: [c] });
+    } else placeById.set(c.place, { id: c.place, label: c.label, x: c.x, y: c.y, clips: [c], old: c.src === "lia" });
   }
   for (const pl of placeById.values()) pl.clips.sort((a, b) => (a.id === pl.id ? -1 : b.id === pl.id ? 1 : a.id.localeCompare(b.id, "nb", { numeric: true })));
 
@@ -159,8 +159,9 @@ function catOf(layer: Layer, k: Kommune) {
   return layer.cats.find((c) => c.v === v);
 }
 
-function nearestPlaces(model: Model, k: KommuneShape, count: number) {
+function nearestPlaces(model: Model, k: KommuneShape, count: number, withOld: boolean) {
   return model.places
+    .filter((p) => withOld || !p.old)
     .map((p) => ({ p, d: Math.hypot(p.x - k.cx, p.y - k.cy) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, count);
@@ -179,6 +180,8 @@ export function DialectMap() {
   const [showKommuner, setShowKommuner] = useState(false);
   const [showSub, setShowSub] = useState(false);
   const [showPins, setShowPins] = useState(true);
+  const [showOld, setShowOld] = useState(true);
+  const showOldRef = useRef(showOld);
   const [hoverSound, setHoverSound] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -208,6 +211,9 @@ export function DialectMap() {
   useEffect(() => {
     hoverSoundRef.current = hoverSound;
   }, [hoverSound]);
+  useEffect(() => {
+    showOldRef.current = showOld;
+  }, [showOld]);
   useEffect(() => {
     playingRef.current = playing;
   }, [playing]);
@@ -382,7 +388,7 @@ export function DialectMap() {
       hoverTimer.current = window.setTimeout(() => {
         const k = model.byNr.get(nr);
         if (!k) return;
-        const best = nearestPlaces(model, k, 1)[0]?.p.clips[0];
+        const best = nearestPlaces(model, k, 1, showOldRef.current)[0]?.p.clips[0];
         if (best && playingRef.current?.id !== best.id) play(versionOf(best), false);
       }, 450);
     }
@@ -411,7 +417,7 @@ export function DialectMap() {
     <T extends Clip>(c: T): T => {
       if (!longMode) return c;
       const l = longData?.get(c.id);
-      return l ? { ...c, file: l.file, dur: l.dur, text: l.text, hits: l.hits, peaks: l.peaks } : c;
+      return l ? { ...c, file: l.file, dur: l.dur, text: l.text, hits: l.hits, peaks: l.peaks, dial: l.dial ?? c.dial } : c;
     },
     [longMode, longData],
   );
@@ -540,7 +546,7 @@ export function DialectMap() {
     ));
   }, [model, active, mode, activeLayers]);
 
-  const nearby = shown && model ? nearestPlaces(model, shown, 4) : [];
+  const nearby = shown && model ? nearestPlaces(model, shown, 4, showOld) : [];
   const featuredBase = shown && model ? (selectedClip ? model.clipById.get(selectedClip) : undefined) ?? nearby[0]?.p.clips[0] : undefined;
   const featuredClip = featuredBase ? versionOf(featuredBase) : undefined;
   const featuredPlace = featuredBase && model ? model.placeById.get(featuredBase.place) : undefined;
@@ -563,7 +569,7 @@ export function DialectMap() {
           <span aria-hidden="true">‹</span>
         </button>
         <p aria-live="polite">
-          Stemme <b>{voiceIdx + 1}</b> av {featuredPlace.clips.length}
+          {featuredPlace.old ? "Opptak" : "Stemme"} <b>{voiceIdx + 1}</b> av {featuredPlace.clips.length}
           <span> fra {featuredPlace.label}</span>
         </p>
         <button aria-label="Neste stemme" onClick={() => stepVoice(1)} type="button">
@@ -592,6 +598,9 @@ export function DialectMap() {
                 </label>
                 <label className="dk-check">
                   <input checked={showPins} onChange={() => setShowPins(!showPins)} type="checkbox" /> Lydopptak
+                </label>
+                <label className="dk-check dk-check--old">
+                  <input checked={showOld} onChange={() => setShowOld(!showOld)} type="checkbox" /> Eldre opptak (LIA)
                 </label>
                 <label className="dk-check">
                   <input checked={showKommuner} onChange={() => setShowKommuner(!showKommuner)} type="checkbox" /> Kommunegrenser
@@ -642,7 +651,8 @@ export function DialectMap() {
             </h2>
             <p className="dk-titlehelp" id="kart-hjelp" role="tooltip">
               Velg et ferdig utvalg eller slå på lagene du vil sammenligne. Trykk på en kommune eller en rosa prikk, så kommer stedet, lydopptaket og teksten
-              fram til høyre i kartet. Tallet ved en prikk viser hvor mange stemmer som finnes fra stedet.
+              fram til høyre i kartet. Tallet ved en prikk viser hvor mange stemmer som finnes fra stedet. Lilla prikker er eldre opptak fra
+              1939–1996.
             </p>
           </div>
 
@@ -810,13 +820,14 @@ export function DialectMap() {
                           ))
                         : null}
                       {showPins
-                        ? model.places.map((pl) => {
+                        ? model.places.filter((pl) => showOld || !pl.old).map((pl) => {
                             const n = pl.clips.length;
                             const isActive = featuredPlace?.id === pl.id;
                             return (
                               <g
                                 className="dk-pin"
                                 data-active={isActive ? "1" : undefined}
+                                data-old={pl.old ? "1" : undefined}
                                 data-playing={playing && !playing.paused && pl.clips.some((c) => c.id === playing.id) ? "1" : undefined}
                                 key={pl.id}
                                 onClick={(e) => {
@@ -837,7 +848,7 @@ export function DialectMap() {
                                       </text>
                                     </g>
                                   ) : null}
-                                  <title>{n > 1 ? `Lytt: ${pl.label} (${n} stemmer)` : `Lytt: ${pl.label}`}</title>
+                                  <title>{`Lytt: ${pl.label}${n > 1 ? ` (${n} ${pl.old ? "opptak" : "stemmer"})` : ""}${pl.old ? " – eldre opptak" : ""}`}</title>
                                 </g>
                               </g>
                             );
@@ -1044,7 +1055,7 @@ function ClipPlayer({
 }) {
   const bars = clip.peaks.map((p, i) => <i key={i} style={{ height: `${Math.max(8, Math.min(100, p * 130))}%` }} />);
   return (
-    <div className="dk-clip" data-featured={featured ? "1" : undefined} data-state={state}>
+    <div className="dk-clip" data-featured={featured ? "1" : undefined} data-old={clip.src === "lia" ? "1" : undefined} data-state={state}>
       <button aria-label={`${state === "playing" ? "Pause" : "Spill av"} opptak fra ${clip.label}`} className="dk-clip__play" onClick={onPlay} type="button">
         <span aria-hidden="true" />
       </button>
@@ -1054,24 +1065,43 @@ function ClipPlayer({
           {distanceKm !== undefined && distanceKm > 4 ? <span> · {distanceKm} km unna</span> : null}
           {more && onMore ? (
             <button className="dk-clip__more" onClick={onMore} type="button">
-              +{more} {more === 1 ? "stemme" : "stemmer"}
+              +{more} {clip.src === "lia" ? "opptak" : more === 1 ? "stemme" : "stemmer"}
             </button>
           ) : null}
         </p>
         <p className="dk-clip__who">
-          {clip.gender === "kvinne" ? "Kvinne" : "Mann"}, født {clip.born} · {clip.dur.toFixed(0)} s
+          {clip.src === "lia" ? "Eldre opptak (LIA)" : `${clip.gender === "kvinne" ? "Kvinne" : "Mann"}, født ${clip.born}`} · {clip.dur.toFixed(0)} s
         </p>
         <div className="dk-wave" data-wave={clip.id} aria-hidden="true">
           <div className="dk-wave__bars">{bars}</div>
           <div className="dk-wave__bars dk-wave__fill">{bars}</div>
         </div>
         {featured ? <p className="dk-clip__text">«{highlight(clip.text, clip.hits)}»</p> : null}
+        {featured && clip.dial ? (
+          <p className="dk-clip__dial">
+            <span>Slik det låter, skrevet lydnært:</span> «{clip.dial}»
+          </p>
+        ) : null}
+        {featured && clip.src === "lia" ? (
+          <p className="dk-clip__credit">
+            Opptak fra{" "}
+            <a href="https://tekstlab.uio.no/LIA/norsk/index.html" rel="noreferrer" target="_blank">
+              LIA norsk
+            </a>
+            , Tekstlaboratoriet, UiO (opptak fra 1939–1996). Lisens:{" "}
+            <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.no" rel="noreferrer" target="_blank">
+              CC BY-NC-SA 4.0
+            </a>
+            .
+          </p>
+        ) : null}
       </div>
     </div>
   );
 }
 
-const AREAS = ["N", "T", "V", "Ø"] as const;
+const AREAS = ["N", "T", "V", "Ø", "L"] as const;
+const TAB_NAMES: Record<string, string> = { ...AREA_NAMES, L: "Eldre opptak (LIA)" };
 
 function Recordings({
   clips,
@@ -1087,16 +1117,19 @@ function Recordings({
   playing: { id: string; paused: boolean } | null;
 }) {
   const [area, setArea] = useState<string>("N");
-  const places = new Set(clips.map((c) => c.place)).size;
-  const list = clips.filter((c) => c.area === area).sort((x, y) => y.lat - x.lat || x.id.localeCompare(y.id, "nb", { numeric: true }));
+  const tabOf = (c: ClipPos) => (c.src === "lia" ? "L" : c.area);
+  const nbt = clips.filter((c) => c.src !== "lia");
+  const lia = clips.length - nbt.length;
+  const places = new Set(nbt.map((c) => c.place)).size;
+  const list = clips.filter((c) => tabOf(c) === area).sort((x, y) => y.lat - x.lat || x.id.localeCompare(y.id, "nb", { numeric: true }));
   return (
     <div className="dk-recs" id="opptak">
       <h3>
-        Alle {clips.length} opptakene fra {places} steder
+        {nbt.length} stemmer fra {places} steder{lia ? ` og ${lia} eldre opptak` : ""}
       </h3>
       <p>
-        {longMode ? "Utdrag på 40 sekunder til ett minutt" : "Korte utdrag"} av fri tale fra Nasjonalbibliotekets taledatabase NB Tale. Hvert opptak er i snitt rundt to
-        minutter, og du kan velge korte klipp eller lengre utdrag. Transkripsjonen er normalisert til bokmål, så lytt etter hvordan ordene faktisk uttales.
+        {longMode ? "Utdrag på 40 sekunder til ett minutt" : "Korte utdrag"} av fri tale. Stemmene er fra Nasjonalbibliotekets taledatabase NB Tale, og de
+        eldre opptakene (1939–1996) er fra LIA norsk ved Universitetet i Oslo. Teksten er normalisert, så lytt etter hvordan ordene faktisk uttales.
       </p>
       <div className="dk-recs__switch">{lengthSwitch}</div>
       <div aria-label="Landsdel" className="dk-recs__tabs" role="tablist">
@@ -1107,15 +1140,20 @@ function Recordings({
             key={a}
             onClick={() => setArea(a)}
             role="tab"
-            style={{ "--ac": `var(--area-${a})` } as CSSProperties}
+            style={{ "--ac": a === "L" ? "var(--old)" : `var(--area-${a})` } as CSSProperties}
             type="button"
           >
-            {AREA_NAMES[a]}
-            <span>{clips.filter((c) => c.area === a).length}</span>
+            {TAB_NAMES[a]}
+            <span>{clips.filter((c) => tabOf(c) === a).length}</span>
           </button>
         ))}
       </div>
-      <ul className="dk-recs__grid" id="dk-recs-liste" role="tabpanel" style={{ "--ac": `var(--area-${area})` } as CSSProperties}>
+      <ul
+        className="dk-recs__grid"
+        id="dk-recs-liste"
+        role="tabpanel"
+        style={{ "--ac": area === "L" ? "var(--old)" : `var(--area-${area})` } as CSSProperties}
+      >
         {list.map((c) => (
           <li key={c.id}>
             <ClipPlayer clip={c} onPlay={() => onPlay(c)} state={playing?.id === c.id ? (playing.paused ? "paused" : "playing") : "idle"} />

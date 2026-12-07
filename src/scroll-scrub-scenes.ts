@@ -45,7 +45,7 @@ export const scrollScrubScenes: ScrollScrubScene[] = [
   },
   {
     align: "right",
-    body: "Opptakene kommer fra Nasjonalbibliotekets taledatabase NB Tale. Folk fra hele landet forteller fritt, på sin egen dialekt.",
+    body: "Opptakene kommer fra Nasjonalbibliotekets taledatabase NB Tale og fra eldre dialektopptak i LIA ved Universitetet i Oslo. Folk fra hele landet forteller fritt, på sin egen dialekt.",
     clip: "/assets/world/scene-03.mp4",
     id: "stemmene",
     label: "Stemmene",

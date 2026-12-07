@@ -23,6 +23,7 @@
   --area-T: #a8721a;
   --area-V: #2e8a57;
   --area-Ø: #b4456c;
+  --old: #6a4c9c;
   --f-head: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
   --f-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
   --f-sym: "Source Serif 4", Georgia, "Times New Roman", serif;
@@ -1792,4 +1793,46 @@ html {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* Eldre opptak (LIA) */
+.dk-pin[data-old] .dk-pin__ring,
+.dk-pin[data-old] .dk-pin__dot {
+  fill: var(--old);
+}
+.dk-pin[data-old][data-active] .dk-pin__dot {
+  fill: var(--fjord);
+}
+.dk-check--old input {
+  accent-color: var(--old);
+}
+.dk-clip[data-old]:not([data-state="playing"]) .dk-clip__play {
+  background: var(--old);
+}
+.dk-clip[data-featured][data-old] {
+  border-color: color-mix(in srgb, var(--old) 45%, #fff);
+}
+.dk-clip__dial {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-family: var(--f-sym);
+  font-size: 14.5px;
+  font-style: italic;
+  line-height: 1.45;
+}
+.dk-clip__dial span {
+  display: block;
+  color: var(--muted);
+  font-family: var(--f-body);
+  font-size: 12px;
+  font-style: normal;
+}
+.dk-clip__credit {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.dk-clip__credit a {
+  color: inherit;
 }
