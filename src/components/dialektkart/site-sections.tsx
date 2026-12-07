@@ -97,7 +97,7 @@ const SOURCES = [
   },
   {
     t: "Språkbanken: NB Tale, taledatabase for norsk (Lingit AS for Nasjonalbiblioteket). CC0",
-    d: "Alle lydopptakene er utdrag av fri tale fra modul 3. Utvalget er i hovedsak informanter som vokste opp i kommunen de oppga, og som selv regnet seg som representative for dialekten der.",
+    d: "Alle lydopptakene er utdrag av fri tale fra modul 3, fra informantene med norsk som morsmål i modul 1 og 2. Utvalget er i hovedsak de som vokste opp i kommunen de oppga, og som selv regnet seg som representative for dialekten der.",
     u: "https://www.nb.no/sprakbanken/ressurskatalog/oai-nb-no-sbr-31/",
   },
   {

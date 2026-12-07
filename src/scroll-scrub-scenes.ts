@@ -53,7 +53,7 @@ export const scrollScrubScenes: ScrollScrubScene[] = [
     mobilePoster: "/assets/world/scene-03-mobile-poster.jpg",
     poster: "/assets/world/scene-03-poster.jpg",
     scroll: 1,
-    tags: ["185 stemmer", "108 steder", "Fri bruk (CC0)"],
+    tags: ["202 stemmer", "113 steder", "Fri bruk (CC0)"],
     title: "Ekte stemmer fra over 100 steder",
   },
   {
