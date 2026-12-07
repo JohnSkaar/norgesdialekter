@@ -893,7 +893,7 @@ export function DialectMap() {
                             <b>{hoverK.navn}</b> {AREA_NAMES[hoverK.h]}
                           </>
                         ) : (
-                          "Trykk på en rosa prikk eller en kommune for å høre dialekten."
+                          "Trykk på en prikk eller en kommune for å høre dialekten. Lilla prikker er eldre opptak."
                         )}
                       </p>
                     )}
@@ -1006,7 +1006,12 @@ export function DialectMap() {
                     <i />
                   </span>
                   <h3>Trykk på dialekteksemplene</h3>
-                  <p>Trykk på en rosa prikk eller en kommune i kartet. Her kommer stedet, lydopptaket og teksten fram.</p>
+                  <p>Trykk på en prikk eller en kommune i kartet. Her kommer stedet, lydopptaket og teksten fram.</p>
+                  <p className="dk-card__legend">
+                    <span className="dk-dot" /> Nyere stemmer (NB Tale)
+                    <br />
+                    <span className="dk-dot dk-dot--old" /> Eldre opptak, 1939–1996 (LIA)
+                  </p>
                   <p className="dk-card__tip">Tips: skru på «Lyd når du holder over» og beveg musepekeren langs kysten fra Bergen til Kristiansand.</p>
                 </div>
               )}

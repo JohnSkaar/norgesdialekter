@@ -1836,3 +1836,21 @@ html {
 .dk-clip__credit a {
   color: inherit;
 }
+.dk-card__legend {
+  font-size: 14px;
+  line-height: 1.9;
+}
+.dk-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: var(--lyng);
+  box-shadow: 0 0 0 1px var(--rule);
+  vertical-align: -1px;
+}
+.dk-dot--old {
+  background: var(--old);
+}
