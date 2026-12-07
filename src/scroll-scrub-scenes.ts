@@ -53,8 +53,8 @@ export const scrollScrubScenes: ScrollScrubScene[] = [
     mobilePoster: "/assets/world/scene-03-mobile-poster.jpg",
     poster: "/assets/world/scene-03-poster.jpg",
     scroll: 1,
-    tags: ["202 stemmer", "113 steder", "Fri bruk (CC0)"],
-    title: "Ekte stemmer fra over 100 steder",
+    tags: ["202 nyere stemmer", "159 eldre opptak", "215 steder"],
+    title: "Ekte stemmer fra over 200 steder",
   },
   {
     actions: createElement("a", { className: "dk-start", href: "#kart" }, createElement("span", null, "Start kartet")),
