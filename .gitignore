@@ -1,2 +1,10 @@
 node_modules
 dist
+
+# Hemmeligheter og nøkler: aldri i Git
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key

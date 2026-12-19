@@ -1,0 +1,29 @@
+# Bygger pull requests (typesjekk og Vite-bygg) og ser etter konfliktmerker.
+# Publiseringen ligger i deploy.yml og kjører bare på main. Ingen hemmeligheter trengs.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  bygg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Ingen konfliktmerker
+        run: |
+          if git grep -nIE '^(<{7} |>{7} |={7}[[:space:]]*$)'; then
+            echo "::error::Rester av flettekonflikt (se linjene over)"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run build
