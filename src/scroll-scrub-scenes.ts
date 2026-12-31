@@ -23,7 +23,7 @@ export const scrollScrubScenes: ScrollScrubScene[] = [
     body: "Hver fjord og hvert dalføre har sin egen lyd. Dette kartet lar deg se og høre hvor språktrekkene i norske dialekter hører hjemme.",
     clip: "/assets/world/scene-01.mp4",
     id: "fjorden",
-    kicker: "Et lyttende dialektkart",
+    kicker: "Et dialektkart du kan lytte til",
     label: "Fjorden",
     mobileClip: "/assets/world/scene-01-mobile.mp4",
     mobilePoster: "/assets/world/scene-01-mobile-poster.jpg",

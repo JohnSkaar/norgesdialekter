@@ -224,7 +224,7 @@ export const EXPLAINERS: Explainer[] = [
     id: "pal",
     title: "Palatalisering",
     what: "Dentale konsonanter som ll, nn, dd og tt uttales med tungeryggen opp mot ganen, så de får en j-aktig lyd.",
-    where: "Nord for en linje fra svenskegrensa nord for Kongsvinger, over Toten til Jotunheimen og ut langs Sognefjorden. Altså Nord-Norge, Trøndelag, Møre, Nordfjord og Sunnfjord og indre Østlandet nær Trøndelag.",
+    where: "Nord for en linje fra svenskegrensa nord for Kongsvinger, over Toten til Jotunheimen og ut langs Sognefjorden. Altså Nord-Norge, Trøndelag, Møre, Nordfjord, Sunnfjord og indre Østlandet nær Trøndelag.",
     examples: ["mannj (mann)", "ballj (ball)", "kvellj (kveld)", "alljæ (alle)"],
   },
   {
